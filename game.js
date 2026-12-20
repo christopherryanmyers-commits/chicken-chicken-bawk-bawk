@@ -35,7 +35,7 @@ function winterBg(scene){const g=scene.add.graphics();g.fillGradientStyle(0xbfe0
 // ---------- scenes ----------
 class Boot extends Phaser.Scene{constructor(){super('Boot')}
  preload(){const b=this.add.text(W/2,H/2,'Loading chickens…',{fontSize:'36px',color:'#b23a2a'}).setOrigin(.5);
-  ['ryan','vanessa','lana','lana_wave','ace','sam','sam_run','piper','ryan_point'].forEach(k=>this.load.image(k,`assets/${k}.png`));
+  ['ryan','vanessa','lana','lana_wave','ace','sam','sam_run','piper','ryan_point','ryan_cowboy','vanessa_chicken','vanessa_chicken_cheer','lana_farmer','lana_pink'].forEach(k=>this.load.image(k,`assets/${k}.png`));
   for(let i=0;i<12;i++)this.load.image('hen'+i,`assets/hen${i}.png`)}
  create(){this.scene.start('Title')}}
 
@@ -77,7 +77,9 @@ class Hub extends Phaser.Scene{constructor(){super('Hub')}
   this.add.image(110,690,'lana').setOrigin(.5,1).setScale(180/this.textures.get('lana').getSourceImage().height);
   button(this,W-190,660,'Play ▶',()=>this.scene.start('Match',{level:save.d.level}),280);
   button(this,W-190,580,'🎁 Daily',()=>this.daily(),280,0x6aa84f);
-  button(this,W-190,500,'📖 Book',()=>this.scene.start('Book'),280,0x7a5ab8)}
+  button(this,W-190,500,'📖 Book',()=>this.scene.start('Book'),280,0x7a5ab8);
+  button(this,W-190,420,save.d.huntDone?'🔍 Chicks ✔':'🔍 Lost Chicks',()=>this.scene.start('Hunt'),280,0xd9734a);
+  const rc=this.add.image(640,700,'ryan_cowboy').setOrigin(.5,1);rc.setScale(150/rc.height)}
  tapHen(h){AC&&AC.resume();SFX.bawk();const lines=['bawk bawk!','buk-buk-BAWK!','cluck? CLUCK.','(unimpressed bawk)','bawk! (snack?)'];bubble(this,h.x,h.y-h.displayHeight-20,Phaser.Utils.Array.GetRandom(lines));
   this.tweens.add({targets:h,y:h.y-20,yoyo:true,duration:120});this.taps++;if(this.taps===3)this.samChase()}
  samChase(){SFX.woof();bubble(this,200,330,"Sam: CHICKEN! (sorry!!)",2000);const s=this.add.image(-100,640,'sam_run').setOrigin(.5,1).setScale(150/this.textures.get('sam_run').getSourceImage().height).setDepth(20);
@@ -127,17 +129,40 @@ class Match extends Phaser.Scene{constructor(){super('Match')}
   const b1=button(this,W/2-170,480,win?'Next ▶':'Retry',()=>this.scene.start(s.hearts<=0&&!win?'Hub':'Match',{level:win?Math.min(this.lv+1,12):this.lv}),300);b1.setDepth(201);
   const b2=button(this,W/2+170,480,'Farm',()=>this.scene.start('Hub'),260,0x6aa84f);b2.setDepth(201);this.upd()}}
 
+
+const HIDE=[{x:215,y:285,s:.55,why:'behind a tree'},{x:520,y:250,s:.5,why:'in the branches'},{x:880,y:300,s:.5,why:'by the pines'},{x:340,y:560,s:.6,why:'in a snowdrift'},{x:760,y:520,s:.55,why:'under the sleigh'},{x:1120,y:440,s:.5,why:'behind the fence'}];
+class Hunt extends Phaser.Scene{constructor(){super('Hunt')}
+ create(){winterBg(this);snow(this);this.found=0;this.upd=hud(this);
+  this.add.text(W/2,40,'Find the 6 lost chicks! 🐥',{fontSize:'36px',color:'#b23a2a',fontStyle:'bold'}).setOrigin(.5);
+  // scenery clutter to hide among
+  const g=this.add.graphics();g.fillStyle(0x7a5230,1).fillRect(760,540,160,16).fillRect(780,556,10,24).fillRect(890,556,10,24);g.fillStyle(0xc0392b,1).fillRoundedRect(740,505,200,40,12);
+  for(let i=0;i<9;i++){g.fillStyle(0x7a5230,1).fillRect(1000+i*30,455,8,70)} g.fillRect(990,470,290,8).fillRect(990,500,290,8);
+  this.cnt=this.add.text(W-30,40,'0/6',{fontSize:'36px',color:'#4a2a1a',fontStyle:'bold'}).setOrigin(1,.5);
+  HIDE.forEach((p,i)=>{const k='hen'+[2,5,8,10,3,11][i];const c=this.add.image(p.x,p.y,k).setScale(p.s*70/this.textures.get(k).getSourceImage().height*1.2).setAlpha(.9).setInteractive({useHandCursor:true});
+   c.on('pointerdown',()=>{if(c.done)return;c.done=1;AC&&AC.resume();SFX.bawk();this.found++;this.cnt.setText(this.found+'/6');this.tweens.add({targets:c,y:c.y-40,scale:c.scale*1.6,alpha:0,duration:500});bubble(this,p.x,p.y-60,'peep! 🐥',900);if(this.found===6)this.time.delayedCall(700,()=>this.celebrate())})});
+  button(this,120,680,'Back',()=>this.scene.start('Hub'),180,0xaa6666)}
+ celebrate(){SFX.win();const first=!save.d.huntDone;save.d.huntDone=1;if(first){save.d.golden=(save.d.golden||0)+1;save.d.eggs+=5}save.flush();
+  this.add.rectangle(W/2,H/2,W,H,0x000000,.55).setDepth(200);
+  this.add.text(W/2,90,'All the chicks are home! 🐥🐥🐥',{fontSize:'54px',color:'#fff',fontStyle:'bold'}).setOrigin(.5).setDepth(201);
+  const l=this.add.image(W/2-110,640,'lana').setOrigin(.5,1).setDepth(201);l.setScale(380/l.height);
+  const v=this.add.image(W/2+170,640,'vanessa_chicken').setOrigin(.5,1).setDepth(201);v.setScale(460/v.height);
+  this.tweens.add({targets:[l,v],y:'-=18',yoyo:true,repeat:-1,duration:420});
+  this.add.text(W/2,150,first?'Reward: a GOLDEN EGG ✨ +5 🥚  — and matching chicken outfits for the Memory Book!':'Lana says: bawk bawk! (thank you)',{fontSize:'28px',color:'#ffe9a8',align:'center',wordWrap:{width:900}}).setOrigin(.5,0).setDepth(201);
+  bubble(this,W/2-110,240,'*giggle*',4000).setDepth(202);this.upd();
+  button(this,W-170,660,'Farm',()=>this.scene.start('Hub'),240,0x6aa84f).setDepth(202)}}
+
 class Book extends Phaser.Scene{constructor(){super('Book')}
  create(){winterBg(this);this.add.text(W/2,60,'📖 Our Memory Book',{fontSize:'48px',color:'#b23a2a',fontStyle:'bold'}).setOrigin(.5);
   const s=save.d;const items=[['🥚 Eggs collected',s.eggs],['🪙 Coins',s.coins],['🏆 Level reached',s.level],['✨ Golden eggs',s.golden||0],['📜 Recipe cards',s.recipes.length?"Ryan's Chicken Pot Pie (Vanessa-approved)":'none yet — try the daily gift!']];
   items.forEach((it,i)=>this.add.text(220,170+i*70,`${it[0]}:  ${it[1]}`,{fontSize:'34px',color:'#4a2a1a',backgroundColor:'#fffdf5',padding:{x:16,y:8}}));
-  this.add.text(W/2,560,'(Photos, postcards and a very special letter will unlock here later…)',{fontSize:'24px',color:'#4a2a1a'}).setOrigin(.5);
-  button(this,W/2,650,'Back',()=>this.scene.start('Hub'),240)}}
+  const o=this.add.text(220,540,'Outfits: ',{fontSize:'26px',color:'#4a2a1a'});[['lana_farmer',1],['lana_pink',1],['vanessa_chicken',!!s.huntDone],['ryan_cowboy',1]].forEach((it,i)=>{const im=this.add.image(430+i*140,590,it[0]).setOrigin(.5,1);im.setScale(110/im.height);if(!it[1])im.setTint(0x000000).setAlpha(.4)});
+  this.add.text(W/2,650,'(Photos, postcards and a very special letter will unlock here later…)',{fontSize:'22px',color:'#4a2a1a'}).setOrigin(.5);
+  button(this,W-170,650,'Back',()=>this.scene.start('Hub'),240)}}
 
 // ---------- gate + launch ----------
 async function sha(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 function launch(){document.getElementById('gate').remove();AC=new (window.AudioContext||window.webkitAudioContext)();
- new Phaser.Game({type:Phaser.AUTO,parent:'game',width:W,height:H,backgroundColor:'#cfe6f5',scale:{mode:Phaser.Scale.FIT,autoCenter:Phaser.Scale.CENTER_BOTH},scene:[Boot,Title,Intro,Hub,Match,Book]});
+ new Phaser.Game({type:Phaser.AUTO,parent:'game',width:W,height:H,backgroundColor:'#cfe6f5',scale:{mode:Phaser.Scale.FIT,autoCenter:Phaser.Scale.CENTER_BOTH},scene:[Boot,Title,Intro,Hub,Match,Hunt,Book]});
  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})}
 async function tryPw(){const v=document.getElementById('pw').value;if(await sha(v)===PW_HASH){try{sessionStorage.setItem('ccbb_ok','1');localStorage.setItem('ccbb_ok',PW_HASH)}catch(e){}launch()}else{document.getElementById('err').textContent='Hmm, that is not the coop password. Bawk.'}}
 document.getElementById('go').onclick=tryPw;document.getElementById('pw').addEventListener('keydown',e=>{if(e.key==='Enter')tryPw()});
