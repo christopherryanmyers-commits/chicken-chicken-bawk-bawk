@@ -1,0 +1,135 @@
+// Menus, panels and dialogue are plain HTML above the canvas: crisp text on every screen, easy to test.
+import './style.css';
+import { save, flush, tickLives, MAX_LIVES, today, bump, resetSave, type Booster } from '../systems/save';
+import { sfx, applyVolume, unlockAudio } from '../systems/audio';
+import { ACHIEVEMENTS, GIFTS, OUTFITS, RECIPES, TASKS, TOTAL_COST, openTasks, type Task } from '../data/tasks';
+import { NAMES, type Line, type Scene } from '../data/story';
+import type { Goal } from '../match/engine';
+
+export const root = (): HTMLElement => document.getElementById('ui')!;
+export const art = (n: string): string => `./art/${n}.webp`;
+type Kid = Node | string | null | undefined | false;
+export function el(tag: string, cls = '', ...kids: Kid[]): HTMLElement { const e = document.createElement(tag); if (cls) e.className = cls; kids.forEach(k => { if (k) e.append(k); }); return e; }
+export function img(n: string, cls = '', alt = ''): HTMLImageElement { const i = document.createElement('img'); i.src = art(n); i.alt = alt; i.className = cls; i.draggable = false; return i; }
+export function button(cls: string, on: () => void, ...kids: Kid[]): HTMLButtonElement {
+  const b = el('button', cls, ...kids) as HTMLButtonElement; b.type = 'button';
+  b.addEventListener('click', e => { e.stopPropagation(); unlockAudio(); sfx.tap(); on(); }); return b;
+}
+let hud: HTMLElement | null = null;
+export function setHud(...kids: Kid[]): HTMLElement { hud?.remove(); hud = el('div', 'hud', ...kids); root().prepend(hud); return hud; }
+export function clearUi(): void { hud?.remove(); hud = null; root().replaceChildren(); }
+
+export function popup(title: string, opts: { close?: () => void; noClose?: boolean; cls?: string }, ...kids: Kid[]): { close: () => void; card: HTMLElement } {
+  const card = el('div', `card ${opts.cls ?? ''}`, title && el('h2', '', title), ...kids), v = el('div', 'veil', card);
+  let open = true; const shut = () => { if (!open) return; open = false; v.remove(); };
+  card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', title || 'Memory book');
+  if (!opts.noClose) { const x = button('x', () => { shut(); opts.close?.(); }, '✕'); x.setAttribute('aria-label', 'Close'); card.append(x); }
+  root().append(v); return { close: shut, card };
+}
+const toasts: [string, string, string][] = []; let toasting = false;
+export function toast(icon: string, title: string, sub = ''): void {
+  toasts.push([icon, title, sub]); if (toasting) return; toasting = true;
+  const next = () => { const t = toasts.shift(); if (!t) { toasting = false; return; } const n = el('div', 'toast', img(t[0]), el('div', '', t[1], t[2] && el('small', '', t[2]))); document.body.querySelector('#ui')!.append(n); sfx.coin(); setTimeout(() => { n.remove(); next(); }, 3200); };
+  next();
+}
+export function achieve(id: string): void {
+  const a = ACHIEVEMENTS.find(x => x.id === id); if (!a || save.ach[id]) return;
+  save.ach[id] = 1; save.coins += a.coins; flush(); toast('i_star', a.name, `${a.how} (+${a.coins} coins)`); refreshPills();
+}
+
+// ---------- pills ----------
+const pillEls: Record<string, HTMLElement> = {}; const shown: Record<string, string> = {};
+export function pills(): HTMLElement {
+  const mk = (k: string, icon: string, label: string) => { const t = el('span'); pillEls[k] = t; delete shown[k]; const p = el('div', 'pill', img(icon), t); p.dataset.pill = k; p.setAttribute('aria-label', label); return p; };
+  const w = el('div', 'pills', mk('lives', 'i_heart', 'Hearts'), mk('coins', 'i_coin', 'Coins'), mk('stars', 'i_star', 'Stars')); refreshPills(); return w;
+}
+export function refreshPills(): void {
+  const ms = tickLives(), set = (k: string, html: string) => { const t = pillEls[k]; if (!t || shown[k] === html) return; const pop = shown[k] !== undefined && k !== 'lives'; shown[k] = html; t.innerHTML = html; if (pop) { t.parentElement!.classList.remove('bump'); void t.offsetWidth; t.parentElement!.classList.add('bump'); } };
+  set('lives', save.lives >= MAX_LIVES ? `${save.lives}<small>Full</small>` : `${save.lives}<small>${clock(ms)}</small>`); set('coins', String(save.coins)); set('stars', String(save.stars));
+}
+export const clock = (ms: number): string => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+setInterval(refreshPills, 1000);
+
+// ---------- story ----------
+const VOICE: Record<string, () => void> = { lana: sfx.giggle, ace: sfx.woof, sam: sfx.woof, piper: sfx.bark };
+export function playStory(scenes: Scene[]): Promise<void> {
+  return new Promise(done => {
+    const wrap = el('div', 'story'), bg = el('div', 'bg'), stage = el('div'), say = el('div', 'say'); let si = 0, li = -1, side = 'r', last = '', born = 0;
+    const finish = () => { wrap.remove(); done(); };
+    const skip = button('btn plain skip', finish, 'Skip'); wrap.append(bg, stage, say, skip);
+    const show = () => {
+      const sc = scenes[si], [who, pose, text] = sc.lines[li];
+      if (li === 0) { bg.style.backgroundImage = sc.bg ? `url(${art('bg_' + sc.bg)})` : 'none'; bg.style.animation = 'none'; void bg.offsetWidth; bg.style.animation = ''; }
+      if (who !== last) side = side === 'l' ? 'r' : 'l'; last = who;
+      wrap.className = `story ${who === 'narrator' ? 'narr' : side}`;
+      const dog = who === 'ace' || who === 'sam' || who === 'piper' || who === 'lana';
+      stage.replaceChildren(); if (sc.prop) stage.append(img(sc.prop, 'prop'));
+      if (pose) { const p = img(pose, `who ${side} ${dog ? 'low' : ''}`); if (who === 'narrator') p.hidden = true; stage.append(p); }
+      say.replaceChildren(el('span', '', text)); if (NAMES[who]) say.prepend(el('b', '', NAMES[who]));
+      born = Date.now(); VOICE[who]?.();
+    };
+    const next = () => { li++; if (li >= scenes[si].lines.length) { si++; li = 0; } if (si >= scenes.length) return finish(); show(); };
+    wrap.addEventListener('click', () => { if (Date.now() - born < 180) return; unlockAudio(); sfx.page(); next(); });
+    root().append(wrap); next();
+  });
+}
+export const talk = (lines: Line[]): Promise<void> => playStory([{ lines }]);
+
+// ---------- popups ----------
+export function goalIcon(g: Goal): string { return g.kind === 'color' ? `t${g.color}` : g.kind === 'crate' ? 'b_crate' : g.kind === 'chick' ? 'b_cage' : 'snowtile'; }
+export function goalImg(g: Goal): HTMLImageElement { const i = img(goalIcon(g)); if (g.kind === 'snow') i.src = './snowtile.svg'; return i; }
+export function tasksPopup(go: (t: Task, pick: number) => void, play: () => void): void {
+  const open = openTasks(save.tasks), spent = TASKS.filter(t => save.tasks[t.id] !== undefined).reduce((n, t) => n + t.cost, 0);
+  const fill = el('i'); fill.style.transform = `scaleX(${spent / TOTAL_COST})`;
+  const list = open.map(t => el('div', 'task', img(t.icon), el('span', '', t.title), button(`btn ${save.stars >= t.cost ? '' : 'plain'}`, () => {
+    if (save.stars < t.cost) { p.close(); popup('Need more stars', {}, img('i_star', 'hero'), el('p', '', `This job takes ${t.cost} ${t.cost > 1 ? 'stars' : 'star'}. Win a puzzle to earn one.`), button('btn gold', () => { document.querySelector('.veil')?.remove(); play(); }, 'Play a puzzle')); return; }
+    p.close(); if (t.pick) pickPopup(t, i => go(t, i)); else go(t, 0);
+  }, img('i_star'), String(t.cost))));
+  const p = popup('Farm to-do list', {}, el('div', 'bar', fill, el('b', '', `Chapter 1: ${Math.round(spent / TOTAL_COST * 100)}%`)), ...(list.length ? list : [img('lana_2', 'hero'), el('p', '', 'Every job is done! Chapter 2 is hatching. In the meantime there is a new Daily Scramble every day.')]));
+}
+function pickPopup(t: Task, cb: (i: number) => void): void {
+  const p = popup('Pick your favorite', {}, el('p', '', 'It stays on the farm, so choose the one that makes you smile.'), el('div', 'pick', ...t.pick!.map((o, i) => button('', () => { p.close(); cb(i); }, img(o.art), o.name))));
+}
+export function giftReady(): boolean { return save.giftDay !== today(); }
+export function giftPopup(): void {
+  const ready = giftReady(), n = save.giftCount % 7, at = ready ? n : (n + 6) % 7;
+  const cells = GIFTS.map((g, i) => el('div', i < at || (!ready && i === at) ? 'done' : i === at ? 'now' : '', `Gift ${i + 1}`, img(g.art), g.label));
+  const p = popup('Daily gift', {}, el('div', 'gift', ...cells), ready ? button('btn gold', () => {
+    if (!giftReady()) return; const g = GIFTS[n]; save.giftDay = today(); save.giftCount++;
+    save.coins += g.coins ?? 0; save.gold += g.gold ?? 0; if (g.lives) save.lives = MAX_LIVES;
+    (['spatula', 'mitt', 'ball'] as Booster[]).forEach(b => { save.boosters[b] += g[b] ?? 0; }); flush(); refreshPills(); sfx.win(); p.close(); toast(g.art, g.label, 'Love, the farm'); document.querySelector('[data-id=gift] .dot')?.remove();
+    if (save.giftCount >= 7) achieve('gifts');
+  }, 'Open it!') : el('p', '', 'All unwrapped for today. A new one lands tomorrow. Miss a day? It waits for you.'));
+}
+const CALM = 60;
+export function heartsPopup(then?: () => void): void {
+  const full = save.lives >= MAX_LIVES;
+  const p = popup('Hearts', {}, img('i_heart', 'hero'), el('p', '', full ? 'You have all five hearts. Go get those chickens.' : save.lives ? `You have ${save.lives}. A new heart grows back every 20 minutes.` : 'Out of hearts! One grows back every 20 minutes.'),
+    !full && button('btn gold', () => { if (save.coins < CALM) return toast('i_coin', 'Not enough coins', 'Win puzzles or sell eggs'); save.coins -= CALM; save.lives = MAX_LIVES; flush(); refreshPills(); sfx.star(); p.close(); then?.(); }, 'Refill all', img('i_coin'), String(CALM)));
+}
+export function settingsPopup(): void {
+  const t = (k: 'music' | 'sfx', name: string) => { const b = button('btn', () => { save[k] = !save[k]; flush(); applyVolume(); draw(); }); const draw = () => { b.className = `btn ${save[k] ? '' : 'plain'}`; b.textContent = `${name}: ${save[k] ? 'on' : 'off'}`; }; draw(); return b; };
+  const p = popup('Settings', {}, el('div', 'row', t('music', 'Music'), t('sfx', 'Sounds')), el('p', '', 'Every sound also shows as a speech bubble, so playing on mute is fine. Your farm is saved on this phone only.'),
+    button('btn plain', () => { p.close(); const q = popup('Start over?', {}, img('piper_0', 'hero'), el('p', '', 'This erases the whole farm, every star and the memory book. It cannot be undone.'), el('div', 'row', button('btn', () => q.close(), 'Keep my farm'), button('btn red', () => { resetSave(); location.reload(); }, 'Erase it'))); }, 'Start over'));
+}
+export function bookPopup(onWear: () => void): void {
+  const page = el('div', 'page'), has = (n?: string) => !n || save.tasks[n] !== undefined;
+  const photo = (a: string, name: string, sub: string, ok: boolean) => el('div', `photo ${ok ? '' : 'no'}`, el('div', '', img(a)), ok ? name : '???', el('small', '', sub));
+  const tabs: [string, () => Kid[]][] = [
+    ['Family', () => [el('h2', '', 'The whole flock'), el('div', 'scroll', el('div', 'photos',
+      photo('vanessa_2', 'Vanessa', 'Runs everything', true), photo('ryan_2', 'Ryan', 'Head of butter', true), photo('lana_1', 'Lana', 'The little chicken', true), photo('piper_0', 'Piper', 'Professional fence critic', true),
+      photo('ace_1', 'Ace', 'Ball? Ball.', has('drift')), photo('sam_3', 'Sam', 'Would never. Might.', has('cook')), photo('hen0', 'Henrietta', 'Dresses for dinner', has('coop')), photo('hen1', 'Professor Cluck', 'Has read a book', has('coop')),
+      photo('hen7', 'Hennifer', 'Always chilly', has('coop')), photo('hen6', 'Sir Crows-a-Lot', 'Not a morning person', has('barn')), photo('hen8', 'Goldie Hen', 'Star quality', has('hunt')), photo('hen2', 'Nugget', 'Do not say the name', has('hunt'))))]],
+    ['Outfits', () => [el('h2', '', 'Tap an outfit to wear it on the farm'), el('div', 'scroll', el('div', 'photos', ...OUTFITS.map(o => { const ok = has(o.need), on = save.wear[o.who] === o.id; const b = photo(o.art, o.name, ok ? (on ? 'Wearing it' : '') : o.hint!, ok); if (on) b.classList.add('on'); if (ok) { b.classList.add('block'); b.addEventListener('click', () => { save.wear[o.who] = o.id; flush(); sfx.make(); onWear(); draw(1); }); } return b; })))]],
+    ['Recipes', () => [el('h2', '', 'Family recipe box'), ...(save.recipes.length ? RECIPES.filter(r => save.recipes.includes(r.id)).map(r => el('div', 'recipe', img(r.art), el('div', '', el('h3', '', r.name), el('small', '', `From ${r.by}`), el('ol', '', ...r.steps.map(s => el('li', '', s))), el('small', '', r.note)))) : [img('i_pie', 'hero'), el('p', '', 'Nothing in the box yet. Get the cookhouse stove going to earn the first card.')])]],
+    ['Awards', () => [el('h2', '', `Awards: ${Object.keys(save.ach).length} of ${ACHIEVEMENTS.length}`), el('div', 'scroll', el('div', 'ach', ...ACHIEVEMENTS.map(a => el('div', save.ach[a.id] ? '' : 'no', img('i_star'), el('span', '', a.name, el('small', '', a.how))))))]],
+    ['The letter', () => [el('h2', '', 'Piper has my letter'), img(save.scraps ? 'i_scrap' : 'i_letter', 'hero'), el('p', '', save.scraps ? 'You found the first piece: a corner, with the seal still on it. The rest is buried somewhere on the farm.' : 'Somewhere out there is a sealed letter with your name on it. Fix up the farm and Piper might get careless.'), el('p', '', `Golden eggs found: ${save.gold}`)]],
+  ];
+  const btns = tabs.map(([n], i) => button('', () => draw(i), n));
+  const draw = (i: number) => { btns.forEach((b, k) => b.classList.toggle('on', k === i)); page.replaceChildren(...(tabs[i][1]().filter(Boolean) as Node[])); };
+  popup('', { cls: 'book' }, el('div', 'tabs', ...btns), page); draw(0);
+}
+export function sellPopup(): void {
+  if (!save.eggs) { popup('Market stall', {}, img('i_nest', 'hero'), el('p', '', 'No eggs to sell yet. The hens fill the nest by the coop while you are away.')); return; }
+  const coins = save.eggs * 4, p = popup('Market stall', {}, img('i_nest', 'hero'), el('p', '', `The neighbors will take all ${save.eggs} eggs.`), button('btn gold', () => { if (!save.eggs) return; save.eggs = 0; save.coins += coins; bump('sold'); flush(); refreshPills(); sfx.coin(); p.close(); toast('i_coin', `Sold! +${coins} coins`); }, 'Sell for', img('i_coin'), String(coins)));
+}

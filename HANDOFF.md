@@ -1,5 +1,10 @@
 # Chicken Chicken Bawk Bawk — Handoff to Claude Code
 
+> **Update, Dec 19 2026 (v1.0):** the rebuild in section 6 is done for Chapter 1. Sections 4 and 5 describe the old prototype and are history. Start with README.md and PLAN.md.
+> Layout: `src/match/engine.ts` is the pure rules (returns phases), `src/scenes/match.ts` plays them back; menus and dialogue are HTML in `src/ui/`. All content is in `src/data/`.
+> Loop: puzzle gives a star, stars buy farm jobs, jobs unlock story. Coins come from puzzles, gifts, eggs and Piper. Levels are tuned with `tools/tune.ts`.
+> Still open: not tested on a real iPhone; the kitchen mini-game is phase 2; dog sounds are still synthesised.
+
 Written Dec 19 2026 (v0.2). Read this first, then PLAN.md. The builder (Chris) is new to games/apps: explain decisions briefly, teach as you go, and post short milestone notes.
 
 ## 1. What this is
