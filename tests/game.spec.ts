@@ -133,7 +133,7 @@ test('Piper snatches the letter live and runs off with it on the tap', async ({ 
 
 test('farm speech bubbles never land under the counters or buttons', async ({ page }) => {
   await start(page, { ...base(), level: 5, tasks: { drift: 0, coop: 0, cook: 0 } }); await page.locator('[data-id=play]').waitFor(); await page.waitForFunction(() => (window as any).__cc.game.scene.getScene('Hub').people.length === 5);
-  for (let i = 0; i < 5; i++) for (const [cx, cy] of [[0, 0], [1015, 630], [2100, 1186]]) {
+  for (let i = 0; i < 5; i++) for (const [cx, cy] of [[0, 0], [1015, 630], [2100, 1515]]) {
     const r = await page.evaluate(async ([n, x, y]) => {
       const h = (window as any).__cc.game.scene.getScene('Hub'), v = (window as any).__cc.view, find = () => h.children.list.filter((o: any) => o.type === 'Container' && o.depth === 5000); h.look(x, y); find().forEach((o: any) => o.destroy()); h.dragged = 0; h.people[n].emit('pointerup');
       const t0 = performance.now(); while (!(find()[0]?.scale >= .999 && !h.tweens.getTweensOf(find()[0]).some((t: any) => t.data[0].key === 'scale' && t.progress < 1))) { if (performance.now() - t0 > 4000) return 'no bubble'; await new Promise(q => requestAnimationFrame(q)); }
@@ -165,6 +165,11 @@ test('farm shop: adopt a hen, name her, rename her', async ({ page }) => {
 
 test('farm shop: golden eggs buy the statue, and the note can be read again', async ({ page }) => {
   await start(page, { ...base(), level: 5, gold: 2, tasks: { drift: 0, coop: 0 } }); await page.locator('[data-id=shop]').tap(); await page.locator('[data-buy=statue]').tap(); await page.locator('[data-id=placed]').tap(); await expect(page.locator('.note')).toBeVisible();
+  for (const [width, height] of [[844, 390], [667, 375], [932, 430], [750, 300]]) {
+    await page.setViewportSize({ width, height }); await page.waitForTimeout(400);
+    const r = await page.evaluate(() => { const c = document.querySelector('.note .scroll')!, b = document.querySelector('.note .btn')!.getBoundingClientRect(); c.scrollTop = 1e4; const f = document.querySelector('.note .from')!.getBoundingClientRect(), q = c.getBoundingClientRect(); return { signed: f.bottom <= q.bottom + 1 && f.top >= q.top, button: b.bottom <= innerHeight && b.top >= q.bottom - 1 }; });
+    expect(r, `${width}x${height}`).toEqual({ signed: true, button: true });
+  }
   const s = await saved(page); expect(s.gold).toBe(0); expect(s.coins).toBe(100); await page.locator('.note .x').tap(); await page.evaluate(() => { const h = (window as any).__cc.game.scene.getScene('Hub'); h.dragged = 0; h.decor.statue[0].emit('pointerup'); }); await expect(page.locator('.note')).toBeVisible();
 });
 
@@ -175,6 +180,18 @@ test('no decoration can hide anyone, wherever she puts it', async ({ page }) => 
     for (const d of DECOR) SLOTS.forEach((_: any, i: number) => { save.decor = { [d.id]: i }; const o = h.drawDecor(d.id), b = o.getBounds(); for (const p of h.people) { const q = p.getBounds(), w = Math.min(b.right, q.right) - Math.max(b.x, q.x), t = Math.min(b.bottom, q.bottom) - Math.max(b.y, q.y); if (o.depth > p.depth && w > 0 && t > 0 && w * t > q.width * q.height * .12) out.push(`${d.id} at spot ${i} covers ${p.texture.key}`); } });
     return out;
   }); expect(bad).toEqual([]);
+});
+
+test('the fence crosses the whole farm, and the mended gate teases what comes next', async ({ page }) => {
+  const tasks = { drift: 0, coop: 0, snow: 0, cook: 0, hunt: 0, barn: 0, tree: 0, market: 0 }; await start(page, { ...base(), level: 11, stars: 1, tasks }); await page.locator('[data-id=play]').waitFor();
+  const gaps = () => page.evaluate(() => { const h = (window as any).__cc.game.scene.getScene('Hub'), all = [h.objs.fence[0], ...h.rails.filter((o: any) => o.texture.key.startsWith('d_rail'))].map((o: any) => o.getBounds()).sort((a: any, b: any) => a.x - b.x); let end = 0, worst = 0; for (const b of all) { worst = Math.max(worst, b.x - end); end = Math.max(end, b.right); } return { worst: Math.round(Math.max(0, worst)), end: end >= 2100, crooked: h.rails.filter((o: any) => o.texture.key === 'd_rail1').length }; });
+  expect(await gaps()).toEqual({ worst: 0, end: true, crooked: 2 });
+  // Where the gate sits on screen when she drags down to it: clear of every button.
+  const gate = () => page.evaluate(() => { const h = (window as any).__cc.game.scene.getScene('Hub'), v = (window as any).__cc.view, c = h.cameras.main; h.look(h.cx, 9999); c.preRender(); const b = h.objs.fence[0].getBounds(), X = (q: number) => (q - c.worldView.x) * c.zoom / v.dpr, Y = (q: number) => (q - c.worldView.y) * c.zoom / v.dpr, r = { l: X(b.x), r: X(b.right), t: Y(b.y), b: Y(b.bottom) }; return { x: (r.l + r.r) / 2, y: (r.t + r.b) / 2, hit: [...document.querySelectorAll('.round,.todo,.play,.pill')].filter(e => { const q = e.getBoundingClientRect(); return r.l < q.right && q.left < r.r && r.t < q.bottom && q.top < r.b; }).map(e => e.className) }; });
+  let g = await gate(); expect(g.hit).toEqual([]); await page.touchscreen.tap(g.x, g.y); await page.locator('.task', { hasText: 'Fix the fence' }).locator('.btn').tap(); await expect(page.locator('.say')).toContainText("Gate's fixed", { timeout: 10_000 }); await skipStory(page);
+  expect(await gaps()).toEqual({ worst: 0, end: true, crooked: 0 }); await page.waitForFunction(() => !(window as any).__cc.game.scene.getScene('Hub').busy); await page.waitForTimeout(300);
+  g = await gate(); await page.waitForTimeout(150); await page.touchscreen.tap(g.x, g.y); await expect(page.locator('.say')).toContainText('Ryan'); await expect(page.locator('.say')).toContainText('Not yet!'); await page.waitForTimeout(250); await page.locator('.say').tap(); await expect(page.locator('.story')).toHaveCount(0);
+  await page.touchscreen.tap(g.x, g.y); await expect(page.locator('.say')).toContainText('big plans');
 });
 
 test('secret chicken dance: Vanessa says it, then tap Ryan', async ({ page }) => {

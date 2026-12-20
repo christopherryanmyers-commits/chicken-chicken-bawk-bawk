@@ -10,7 +10,7 @@ export const TASKS: Task[] = [
   { id: 'barn', title: 'Patch up the barn', cost: 2, icon: 'barn1', needs: ['hunt'] },
   { id: 'tree', title: 'Decorate a tree', cost: 1, icon: 'tree_a', needs: ['barn'], pick: [{ art: 'tree_a', name: 'Twinkle Pine' }, { art: 'tree_b', name: 'Egg-vergreen' }, { art: 'tree_c', name: 'Lantern Birch' }] },
   { id: 'market', title: 'Reopen the market stall', cost: 2, icon: 'market1', needs: ['barn'] },
-  { id: 'fence', title: 'Fix the fence Piper jumped', cost: 1, icon: 'd_fence1', needs: ['market'] },
+  { id: 'fence', title: 'Fix the fence Piper broke', cost: 1, icon: 'd_gate1', needs: ['market'] },
   { id: 'arch', title: 'Put up a welcome arch', cost: 1, icon: 'arch_a', needs: ['fence', 'tree', 'snow'], pick: [{ art: 'arch_a', name: 'Pine & Bows' }, { art: 'arch_b', name: 'Lucky Horseshoes' }, { art: 'arch_c', name: 'Sunflowers' }] },
 ];
 export const TOTAL_COST = TASKS.reduce((n, t) => n + t.cost, 0);

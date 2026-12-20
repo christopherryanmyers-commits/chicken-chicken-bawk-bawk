@@ -15,10 +15,15 @@ export const SHOP_HENS: ShopHen[] = [
   { id: 'speckled', price: 320, a: 14, b: 15, s: 1.04, kind: 'Speckled hen', names: ['Pepper', 'Hen Solo', 'Attila the Hen'] },
 ];
 /** Where decorations can stand: [x, y(feet)] on the 900-wide sketch. There must be at least as many as DECOR. */
-export const SLOTS: [number, number][] = [[470, 226], [395, 118], [735, 222], [762, 312], [745, 148], [232, 494], [440, 476], [640, 492], [66, 318]];
-/** The note under the golden hen. The repository is public, so keep anything truly private out of it. */
+export const SLOTS: [number, number][] = [[470, 226], [395, 118], [735, 222], [762, 312], [745, 148], [230, 535], [470, 530], [625, 535], [66, 318]];
+/** The note under the golden hen, in Ryan's own words: do not edit. The repository is public, so keep anything truly private out of it. */
 export const NOTE: { title: string; lines: string[]; from: string } = {
   title: 'A note under the golden hen',
-  lines: ["You found enough golden eggs for this? I knew you would.", "This farm only works because of you, and so does our real one. The one with fewer chickens."],
+  lines: [
+    'You found enough golden eggs for this? I knew you would.',
+    "This farm only works because of you, and so does our real one. You are a resilient mother, the sweetest lover, and I'm so lucky to call you my wife.",
+    "I hope you enjoy this game and can't wait to give you more to play. We are building our coop in real life too. I'm so excited to keep growing it. Keep your humor, show your love and our lives will be phenomenal. Little Chicken is so lucky to have a mom like you.",
+    'I love you so much. Merry Christmas.',
+  ],
   from: 'Love, Ryan',
 };

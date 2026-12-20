@@ -5,7 +5,7 @@ import { STORY } from '../data/story';
 import { once } from '../systems/save';
 
 const CHARS = 'ryan_0 ryan_2 ryancow_0 ryancow_2 vanessa_0 vanessa_3 vanchick_2 vanchick_4 lana_0 lana_1 lana_2 lanaout_0 lanaout_1 lanaout_2 ace_0 ace_1 ace_3 ace_5 sam_0 sam_3 sam_4 sam_5 piper_0 piper_1 ryan_4 ryancow_4 vanessa_2 vanessa_4'.split(' ');
-const THINGS = 't0 t1 t2 t3 t4 t5 p_rocket p_bomb p_rainbow p_flyer b_crate b_cage i_star i_coin i_ball i_spatula i_nest i_letter coop0 coop1 barn0 barn1 cook0 cook1 market0 market1 d_drift d_fence0 d_fence1 snow_a snow_b snow_c tree_a tree_b tree_c arch_a arch_b arch_c s_lantern s_bench s_hay s_cart s_fire s_swing s_statue bg_farm bg_barn bg_loft bg_title'.split(' ');
+const THINGS = 't0 t1 t2 t3 t4 t5 p_rocket p_bomb p_rainbow p_flyer b_crate b_cage i_star i_coin i_ball i_spatula i_nest i_letter coop0 coop1 barn0 barn1 cook0 cook1 market0 market1 d_drift d_gate0 d_gate1 d_rail0 d_rail1 snow_a snow_b snow_c tree_a tree_b tree_c arch_a arch_b arch_c s_lantern s_bench s_hay s_cart s_fire s_swing s_statue bg_farm bg_barn bg_loft bg_title'.split(' ');
 /** Pictures the HTML layer uses, fetched early so dialogue never pops in late. */
 const DOM_ART = 'bg_night bg_kitchen ryan_3 ryancow_3 lana_3 piper_2 piper_4 piper_5 i_heart i_gold i_gift i_book i_tasks i_mitt i_whistle i_pie i_scrap s_sign'.split(' ');
 

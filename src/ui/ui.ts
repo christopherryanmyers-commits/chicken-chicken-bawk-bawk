@@ -181,7 +181,7 @@ function namePopup(h: ShopHen, done: () => void): void {
   // The card sits at the top so the phone keyboard never covers it.
   const p = popup('What should we call her?', { cls: 'name', close: finish }, el('div', 'row', img(`hen${h.a}`), el('div', '', form, el('div', 'row ideas', ...h.names.map(n => button('', () => { input.value = n; }, n)))))); p.card.parentElement!.classList.add('high');
 }
-export function notePopup(): void { const p = popup(NOTE.title, { cls: 'note' }, ...NOTE.lines.map(l => el('p', '', l)), el('p', 'from', NOTE.from), button('btn gold', () => p.close(), 'Aww')); }
+export function notePopup(): void { const p = popup(NOTE.title, { cls: 'note' }, el('div', 'scroll', ...NOTE.lines.map(l => el('p', '', l)), el('p', 'from', NOTE.from)), button('btn gold', () => p.close(), 'Aww')); }
 
 // ---------- full screen ----------
 const standalone = (): boolean => matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches || (navigator as any).standalone === true;

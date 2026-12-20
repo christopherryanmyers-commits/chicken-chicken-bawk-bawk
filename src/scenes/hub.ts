@@ -3,18 +3,18 @@ import { achieve, bookPopup, button, clearUi, el, giftPopup, giftReady, goalImg,
 import { H, bubble, domToWorld, fitCamera, snowfall, tween, view, wait } from '../systems/view';
 import { bump, dayNumber, flush, nestEggs, once, save, tickLives, today, EGG_MS, NEST_MAX } from '../systems/save';
 import { sfx } from '../systems/audio';
-import { CHICKEN_LINE, HENS, LINES, STORY } from '../data/story';
+import { CHICKEN_LINE, GATE, HENS, LINES, STORY } from '../data/story';
 import { TASKS, openTasks, type Task } from '../data/tasks';
 import { DECOR, SHOP_HENS, SLOTS } from '../data/shop';
 import { LEVELS, dailyLevel } from '../data/levels';
 import type { LevelDef } from '../match/engine';
 
-const WW = 2100, WH = 1186, U = WW / 900; // map is laid out on a 900-wide sketch
+const WW = 2100, WH = 1515, U = WW / 900; // map is laid out on a 900-wide sketch
 const pick = <T,>(a: T[]): T => a[Math.floor(Math.random() * a.length)];
 /** [x, y(feet), height] on the sketch */
 const SPOT: Record<string, [number, number, number]> = {
   coop: [232, 196, 118], barn: [570, 186, 142], cook: [232, 408, 128], market: [640, 410, 122],
-  drift: [300, 214, 50], snow: [512, 282, 66], tree: [400, 236, 96], fence: [128, 268, 44], arch: [436, 412, 88], nest: [172, 212, 24],
+  drift: [300, 214, 50], snow: [512, 282, 66], tree: [400, 236, 96], fence: [337, 604, 66], arch: [436, 412, 88], nest: [172, 212, 24],
 };
 /** Goes through every line before repeating one. */
 const bags: Record<string, string[]> = {};
@@ -27,15 +27,15 @@ export class Hub extends Phaser.Scene {
   private people: Phaser.GameObjects.Image[] = []; private nest: Phaser.GameObjects.Container | null = null; private vel = { x: 0, y: 0 }; private hudEls: { todo?: HTMLElement; play?: HTMLElement } = {}; private piperT = 0; private cue = 0; private decor: Record<string, Phaser.GameObjects.GameObject[]> = {}; private placing = false;
   constructor() { super('Hub'); }
   create(data: { won?: number }): void {
-    clearUi(); this.hens = []; this.busy = false; this.objs = {}; this.taps = 0; this.samOut = false; this.people = []; this.nest = null; this.vel = { x: 0, y: 0 }; this.cue = 0; this.decor = {}; this.placing = false; this.piperT = 18000 + Math.random() * 20000;
+    clearUi(); this.hens = []; this.busy = false; this.objs = {}; this.taps = 0; this.samOut = false; this.people = []; this.nest = null; this.vel = { x: 0, y: 0 }; this.cue = 0; this.decor = {}; this.placing = false; this.rails = []; this.piperT = 18000 + Math.random() * 20000;
     fitCamera(this); this.add.image(0, 0, 'bg_farm').setOrigin(0).setDisplaySize(WW, WH);
     for (const b of ['coop', 'barn', 'cook', 'market']) this.building(b);
     if (save.tasks.drift === undefined) this.prop('drift', 'd_drift');
     for (const t of TASKS) if (t.pick && save.tasks[t.id] !== undefined) this.prop(t.id, t.pick[save.tasks[t.id]].art);
-    this.prop('fence', save.tasks.fence !== undefined ? 'd_fence1' : 'd_fence0');
+    this.drawFence();
     this.drawPeople(); this.drawNest(); HENS.slice(0, save.tasks.coop === undefined ? 3 : save.tasks.hunt === undefined ? 5 : 6).forEach((h, i) => this.hen(h, i)); if (save.tasks.hunt !== undefined) for (let i = 0; i < 3; i++) this.hen({ ...HENS[2], s: .55 }, i);
     for (const d of DECOR) if (save.decor[d.id] !== undefined) this.drawDecor(d.id); SHOP_HENS.forEach((h, i) => { if (save.hens[h.id]) this.adopt(h.id, i); });
-    this.add.rectangle(0, 0, WW, WH, 0xffd9b0, .07).setOrigin(0).setDepth(3900); snowfall(this, 0, 0, WW, WH, 110);
+    this.add.rectangle(0, 0, WW, WH, 0xffd9b0, .07).setOrigin(0).setDepth(3900); snowfall(this, 0, 0, WW, WH, 140);
     this.look(435 * U, 270 * U); this.pan(); this.hud();
     const re = () => { fitCamera(this); this.look(this.cx, this.cy); }; this.game.events.on('relayout', re); this.events.once('shutdown', () => this.game.events.off('relayout', re));
     void this.arrive(data?.won);
@@ -73,6 +73,20 @@ export class Hub extends Phaser.Scene {
     });
   }
   private prop(id: string, key: string): void { const [x, y, h] = SPOT[id], o = this.stand(key, x, y, h); this.objs[id] = [o, o.getData('sh')]; this.tappable(o, () => { this.squish(o); sfx.tap(); if (openTasks(save.tasks).some(t => t.id === id)) this.openTasks(); }); }
+  /** One fence across the whole south side, with a gate on the path. The land past it is for later chapters. */
+  private rails: Phaser.GameObjects.Image[] = []; private hint = 0;
+  private drawFence(): void {
+    this.rails.forEach(o => o.destroy()); this.rails = []; const done = save.tasks.fence !== undefined, [x, y, h] = SPOT.fence, rh = h * .58, d = 10 + y * U - 2;
+    this.prop('fence', done ? 'd_gate1' : 'd_gate0'); const gate = this.objs.fence[0], half = gate.displayWidth / 2 / U;
+    for (const dir of [-1, 1]) for (let i = 0, at = x + dir * (half - 4); dir < 0 ? at > 0 : at < WW / U; i++) {
+      const o = this.add.image(0, y * U, !done && i === 0 ? 'd_rail1' : 'd_rail0').setDepth(d).setOrigin(dir < 0 ? 1 : 0, .97); o.setScale(rh * U / o.height).setX(at * U); at += dir * o.displayWidth * .86 / U; this.rails.push(o);
+      this.rails.push(this.add.image(o.x + dir * o.displayWidth / 2, y * U, 'fx_shadow').setDepth(1).setDisplaySize(o.displayWidth, 34));
+    }
+    gate.off('pointerup'); this.tappable(gate, () => {
+      this.squish(gate); sfx.tap(); if (save.tasks.fence === undefined) { if (openTasks(save.tasks).some(t => t.id === 'fence')) this.openTasks(); else this.speak(gate.x, gate.y - gate.displayHeight, pick(['Piper was here.', '*creeeak*']), 1800); return; }
+      const [who, pose, text] = GATE[this.hint++ % GATE.length]; this.busy = true; void talk([[who, save.wear.ryan === 'ryancow' ? pose.replace('ryan', 'ryancow') : pose, text]]).then(() => { this.busy = false; });
+    });
+  }
   private squish(o: Phaser.GameObjects.Image): void { if (o.getData('sq')) return; o.setData('sq', 1); const s = o.scaleX, v = o.scaleY; this.tweens.add({ targets: o, scaleX: s * 1.05, scaleY: v * .94, duration: 90, yoyo: true, ease: 'Sine.Out', onComplete: () => { o.setScale(s, v); o.setData('sq', 0); } }); }
   private smoke(x: number, y: number): void { this.add.particles(x, y, 'fx_dot', { lifespan: 3800, speedY: { min: -34, max: -22 }, speedX: { min: 4, max: 16 }, scale: { start: .25, end: 1.3 }, alpha: { start: .5, end: 0 }, frequency: 480, tint: 0xf4f0ff }).setDepth(3000); }
   private drawPeople(): void {
@@ -196,7 +210,7 @@ export class Hub extends Phaser.Scene {
     save.stars -= t.cost; save.tasks[t.id] = choice; flush(); refreshPills();
     const [x, y, h] = SPOT[t.id]; await this.glide(x * U, (y - h / 2) * U); await wait(this, 150);
     const old = this.objs[t.id]; sfx.build(); this.poof(x * U, (y - h * .3) * U, h * U * .6); if (old) this.tweens.add({ targets: old[0], angle: { from: -2, to: 2 }, duration: 60, yoyo: true, repeat: 5 }); await wait(this, 620); sfx.build(); this.poof(x * U, (y - h * .45) * U, h * U * .8); await wait(this, 160); old?.forEach(o => o.destroy()); delete this.objs[t.id];
-    if (t.id === 'fence') this.prop('fence', 'd_fence1'); else if (t.pick) this.prop(t.id, t.pick[choice].art); else if (t.id !== 'drift') this.building(t.id);
+    if (t.id === 'fence') this.drawFence(); else if (t.pick) this.prop(t.id, t.pick[choice].art); else if (t.id !== 'drift') this.building(t.id);
     if (t.id === 'coop') this.hud(); const now = this.objs[t.id]?.[0]; if (now) { const s = now.scaleX; now.setScale(s * 1.1, s * .5); sfx.star(); await tween(this, { targets: now, scaleX: s, scaleY: s, duration: 700, ease: 'Elastic.Out' }); } this.stars(x * U, (y - h / 2) * U);
     if (t.id === 'cook') { save.recipes.push('potpie'); flush(); } if (t.id === 'coop') { save.nestAt = Date.now() - EGG_MS * 4; flush(); this.drawNest(); HENS.slice(3, 5).forEach((q, i) => this.hen(q, i + 1)); }
     await wait(this, 500); await playStory(STORY[t.id]); this.drawPeople(); if (t.id === 'coop') toast('s_sign', 'The farm shop is open!', 'Tap the hen sign on the left'); if (t.id === 'cook') toast('i_pie', 'Your first recipe!', "It's in your memory book"); if (t.id === 'barn') toast('ryancow_0', 'New outfit: Howdy Hat', 'Memory book, Outfits'); if (t.id === 'tree') toast('lanaout_2', 'New outfit: Pink Bow', 'Memory book, Outfits'); if (t.id === 'market') toast('lanaout_0', 'New outfit: Farm Boss', 'Memory book, Outfits');

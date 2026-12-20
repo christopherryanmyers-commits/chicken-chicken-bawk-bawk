@@ -64,9 +64,11 @@ export const STORY: Record<string, Scene[]> = {
     ['ryan', 'ryan_2', "And I'm head of sales!"],
     ['vanessa', 'vanessa_3', "Honey, Lana's head of sales. You're carrying the bags."] ] }],
   fence: [{ lines: [
-    ['ryan', 'ryan_4', "Fence is fixed, and it's five feet tall now. Let's see her jump that!"],
+    ['ryan', 'ryan_4', "Gate's fixed, and the fence is five feet tall now. Let's see her jump that!"],
     ['piper', 'piper_1', '*WHOOSH* Hi Ryan! Bye Ryan!'],
-    ['ryan', 'ryan_0', "...So I'm thinking six feet."] ] }],
+    ['ryan', 'ryan_0', "...So I'm thinking six feet."],
+    ['vanessa', 'vanessa_3', "And what's on the other side of this gate, exactly?"],
+    ['ryan', 'ryan_2', "Oh, you'll see."] ] }],
   arch: [{ lines: [['vanessa', 'vanessa_2', "Oh, I love it. It's really starting to feel like home again."], ['lana', 'lana_0', 'Bawk.']] }],
   finale: [
     { bg: 'title', lines: [
@@ -97,6 +99,12 @@ export const TIPS: Record<string, Line[]> = {
   ice: [['ryan', 'ryan_0', "The frozen ones won't budge. Match them right where they are and they'll thaw out."]],
 };
 
+/** Ryan, when she taps the mended gate. It leads to the places later chapters will open. */
+export const GATE: Line[] = [
+  ['ryan', 'ryan_3', "Not yet! Let's finish up around here first, then we'll see what's out there."],
+  ['ryan', 'ryan_2', "I've got big plans for the other side of this gate. Keep those stars coming!"],
+  ['ryan', 'ryan_0', "It's locked for now. Piper's already been over there, of course. She won't tell me a thing."],
+];
 export const CHICKEN_LINE = 'Chicken, chicken, chicken.';
 export const LINES: Record<string, string[]> = {
   hen: ['Bawk bawk!', 'Bawk?', 'BAWK!', 'Bawk bawk bagawk!', '...bawk.', 'Buh-gawk!'],
