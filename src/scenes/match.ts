@@ -9,7 +9,7 @@ import { CHEERS, TIPS } from '../data/story';
 const TINT = [0xfff6e0, 0xffd23f, 0xff5a4d, 0xff9838, 0xb05fa8, 0x6fb2ff], STEP = 52, BEAT = 55;
 const TEX: Record<Special, string> = { rocketH: 'p_rocket', rocketV: 'p_rocket', bomb: 'p_bomb', rainbow: 'p_rainbow', flyer: 'p_flyer' };
 const PRICE: Record<Booster, number> = { spatula: 60, mitt: 80, ball: 120 }, EXTRA = 90;
-const ASK: Record<Booster, string> = { spatula: 'Tap one square to whack it', mitt: 'Swap any two neighbors for free', ball: 'Tap a square: fetch clears its row and column' };
+const ASK: Record<Booster, string> = { spatula: 'Tap any square to give it a whack', mitt: 'Swap any two neighbors without using a move', ball: 'Tap a square to clear its whole row and column' };
 interface Piece { o: Phaser.GameObjects.Image; ice: Phaser.GameObjects.Image | null; r: number; c: number; size: number; special: Special | null }
 type Act = { kind: 'swap'; a: Pos; b: Pos } | { kind: 'tap'; p: Pos };
 
@@ -86,13 +86,13 @@ export class Match extends Phaser.Scene {
   private pickTool(k: Booster): void {
     if (this.over || this.modal) return; this.clearHint(); this.select(null);
     if (this.tool === k) { this.tool = null; return this.drawTools(); }
-    if (!save.boosters[k]) { this.modal = true; const shut = () => { this.modal = false; }; const p = popup('Need another?', { close: shut }, img(`i_${k}`, 'hero'), el('p', '', ASK[k] + '.'), button('btn gold', () => { if (save.coins < PRICE[k]) { toast('i_coin', 'Not enough coins', `You have ${save.coins}`); return; } save.coins -= PRICE[k]; save.boosters[k]++; flush(); sfx.coin(); p.close(); shut(); this.tool = k; this.drawTools(); }, 'Buy one', img('i_coin'), String(PRICE[k])), el('p', '', `You have ${save.coins} coins.`)); return; }
+    if (!save.boosters[k]) { this.modal = true; const shut = () => { this.modal = false; }; const p = popup('All out!', { close: shut }, img(`i_${k}`, 'hero'), el('p', '', ASK[k] + '.'), button('btn gold', () => { if (save.coins < PRICE[k]) { toast('i_coin', 'Not enough coins', `You have ${save.coins}`); return; } save.coins -= PRICE[k]; save.boosters[k]++; flush(); sfx.coin(); p.close(); shut(); this.tool = k; this.drawTools(); }, 'Buy one', img('i_coin'), String(PRICE[k])), el('p', '', `You have ${save.coins} coins.`)); return; }
     this.tool = k; this.drawTools();
   }
   private quit(): void {
     if (this.over || this.modal) return; this.modal = true; const started = this.e.movesLeft < this.level.moves;
     const leave = () => { if (started) { loseLife(); save.streak = 0; flush(); } this.over = true; this.scene.start('Hub'); }; if (!started) return leave();
-    const p = popup('Leave this puzzle?', { close: () => { this.modal = false; } }, img('lana_3', 'hero'), el('p', '', save.streak ? 'You will lose a heart and your win streak.' : 'You will lose a heart.'), el('div', 'row', button('btn', () => { p.close(); this.modal = false; }, 'Keep playing'), button('btn red', () => { p.close(); leave(); }, 'Leave')));
+    const p = popup('Leave this puzzle?', { close: () => { this.modal = false; } }, img('lana_3', 'hero'), el('p', '', save.streak ? "You'll lose a heart and your win streak." : "You'll lose a heart."), el('div', 'row', button('btn', () => { p.close(); this.modal = false; }, 'Keep playing'), button('btn red', () => { p.close(); leave(); }, 'Leave')));
   }
 
   // ---------- input ----------
@@ -146,7 +146,7 @@ export class Match extends Phaser.Scene {
     } else if (ph.type === 'clear') await this.showClear(ph);
     else if (ph.type === 'fall') await this.showFall(ph);
     else if (ph.type === 'transform') { for (const t of ph.tiles) { const old = [...this.pieces].find(([, p]) => p.r === t.r && p.c === t.c); if (old) this.kill(old[0]); const p = this.spawn(t.tile, t.r, t.c); this.burst(p.o.x, p.o.y, 0xffe27a, 5); } sfx.make(); await wait(this, 330); }
-    else { const m = bubble(this, 0, -60, '*bawk!* No moves? Shuffle!', 1100, 32); m.setDepth(300); sfx.bawk(); await wait(this, 350); await Promise.all(ph.moves.map(v => { const p = this.pieces.get(v.id)!; p.r = v.r; p.c = v.c; return tween(this, { targets: p.o, x: this.X(v.c), y: this.Y(v.r), duration: 480, ease: 'Cubic.InOut' }); })); for (const t of ph.tiles) { const p = this.pieces.get(t.tile.id); if (p && !t.tile.special) p.o.setTexture(`t${t.tile.color}`); } }
+    else { const m = bubble(this, 0, -60, "*bawk!* No moves left? Let's shuffle!", 1100, 32); m.setDepth(300); sfx.bawk(); await wait(this, 350); await Promise.all(ph.moves.map(v => { const p = this.pieces.get(v.id)!; p.r = v.r; p.c = v.c; return tween(this, { targets: p.o, x: this.X(v.c), y: this.Y(v.r), duration: 480, ease: 'Cubic.InOut' }); })); for (const t of ph.tiles) { const p = this.pieces.get(t.tile.id); if (p && !t.tile.special) p.o.setTexture(`t${t.tile.color}`); } }
   }
   private async showClear(ph: Extract<Phase, { type: 'clear' }>): Promise<void> {
     let end = 0; const at = (d: number, fn: () => void) => { const ms = d * BEAT; end = Math.max(end, ms); if (ms < 1) fn(); else this.time.delayedCall(ms, fn); };
@@ -189,31 +189,31 @@ export class Match extends Phaser.Scene {
 
   // ---------- hints ----------
   private clearHint(): void { if (!this.hintTweens.length) return; this.hintTweens.forEach(t => t.remove()); this.hintTweens = []; this.pieces.forEach(p => { p.o.setPosition(this.X(p.c), this.Y(p.r)); }); }
-  private hint(): void { const m = this.e.findMove(true); if (!m) return; const A = this.pieceAt(m.a), B = this.pieceAt(m.b), dx = (m.b.c - m.a.c) * 11, dy = (m.b.r - m.a.r) * 11; if (A) this.hintTweens.push(this.tweens.add({ targets: A.o, x: A.o.x + dx, y: A.o.y + dy, duration: 300, yoyo: true, repeat: -1, ease: 'Sine.InOut' })); if (B) this.hintTweens.push(this.tweens.add({ targets: B.o, x: B.o.x - dx, y: B.o.y - dy, duration: 300, yoyo: true, repeat: -1, ease: 'Sine.InOut' })); }
+  private hint(): void { const m = this.e.findMove(save.level < 3 && !this.daily); if (!m) return; const A = this.pieceAt(m.a), B = this.pieceAt(m.b), dx = (m.b.c - m.a.c) * 11, dy = (m.b.r - m.a.r) * 11; if (A) this.hintTweens.push(this.tweens.add({ targets: A.o, x: A.o.x + dx, y: A.o.y + dy, duration: 300, yoyo: true, repeat: -1, ease: 'Sine.InOut' })); if (B) this.hintTweens.push(this.tweens.add({ targets: B.o, x: B.o.x - dx, y: B.o.y - dy, duration: 300, yoyo: true, repeat: -1, ease: 'Sine.InOut' })); }
   update(_: number, dt: number): void { if (this.playing || this.over || this.modal || this.tool || this.sel || this.down) { this.idle = 0; return; } this.idle += dt; if (this.idle > (save.level === 1 && !this.daily ? 1200 : 6000) && !this.hintTweens.length) this.hint(); }
 
   // ---------- beginning and end ----------
   private async intro(): Promise<void> {
-    const tip = this.level.intro; if (tip && once(`tip_${tip}`)) { this.modal = true; await wait(this, 300); await talk(TIPS[tip]); if (tip === 'match4') await talk([['ryan', 'ryan_0', 'And if you get stuck, the tools on the right are yours: spatula, oven mitt and Ace\'s tennis ball.']]); this.modal = false; }
+    const tip = this.level.intro; if (tip && once(`tip_${tip}`)) { this.modal = true; await wait(this, 300); await talk(TIPS[tip]); if (tip === 'match4') await talk([['ryan', 'ryan_0', "Oh, and if you get stuck, grab something from the right side. You've got a spatula, an oven mitt and Ace's tennis ball. Don't tell Ace."]]); this.modal = false; }
     const n = this.daily ? 0 : Math.min(3, save.streak); if (n) { const p = this.e.place((['rocketV', 'bomb', 'rainbow'] as Special[]).slice(0, n)); if (p) await this.show(p); } this.playing = false; const q = this.queued; this.queued = null; if (q) this.act(q);
   }
   private async win(): Promise<void> {
     this.over = true; this.playing = true; const spare = this.e.movesLeft, coins = this.daily ? 60 : 20 + spare * 3 + (this.level.hard ? 30 : 0);
     // Bank the reward before any animation: closing the app now must not lose it.
     save.coins += coins; if (this.daily) save.puzzleDay = today(); else { save.stars++; save.level++; save.streak++; } flush(); bump('wins');
-    this.ui.moves?.classList.remove('low'); sfx.win(); const b = bubble(this, 0, 10, spare ? 'You did it! Bawk bonanza!' : 'You did it!', 1000, 44); b.setDepth(300); await wait(this, 900);
+    this.ui.moves?.classList.remove('low'); sfx.win(); const b = bubble(this, 0, 10, spare ? 'You did it! BAWK BAWK!' : 'You did it!', 1000, 44); b.setDepth(300); await wait(this, 900);
     for (const ph of this.e.bonus()) { this.drawMoves(); await this.show(ph); } await wait(this, 250);
     achieve('first'); if (this.level.hard) achieve('hard'); if (save.streak >= 3) achieve('streak'); sfx.giggle();
-    const p = popup(this.daily ? 'Scramble solved!' : this.level.hard ? 'Hard level beaten!' : `Level ${this.level.id} complete!`, { noClose: true }, img(['lana_2', 'vanessa_4', 'ryan_4', 'ace_3'][this.level.id % 4], 'hero'), el('div', 'row', this.daily ? null : el('div', 'goal', img('i_star'), '+1'), el('div', 'goal', img('i_coin'), `+${coins}`)), !this.daily && save.streak < 4 ? el('p', '', `Win streak: ${save.streak}. ${save.streak < 3 ? 'Keep it going for more free power-ups.' : 'Maximum power-ups next time!'}`) : null, (() => { const x = button('btn gold', () => { p.close(); this.scene.start('Hub', { won: this.daily ? 0 : 1 }); }, 'Back to the farm'); x.dataset.id = 'home'; return x; })());
+    const p = popup(this.daily ? 'You cracked it!' : this.level.hard ? 'You beat a hard one!' : `Level ${this.level.id} done!`, { noClose: true }, img(['lana_2', 'vanessa_4', 'ryan_4', 'ace_3'][this.level.id % 4], 'hero'), el('div', 'row', this.daily ? null : el('div', 'goal', img('i_star'), '+1'), el('div', 'goal', img('i_coin'), `+${coins}`)), !this.daily && save.streak < 4 ? el('p', '', save.streak > 1 ? `That's ${save.streak} in a row! ${save.streak < 3 ? 'Keep going for more free power-ups.' : 'You get all three power-ups next time!'}` : 'Win the next one too and you get a free power-up.') : null, (() => { const x = button('btn gold', () => { p.close(); this.scene.start('Hub', { won: this.daily ? 0 : 1 }); }, 'Back to the farm'); x.dataset.id = 'home'; return x; })());
   }
   private async outOfMoves(): Promise<void> {
     this.playing = true; this.modal = true; this.queued = null; await wait(this, 250); sfx.lose(); const left = this.level.goals.map((g, i) => [g, this.e.goalLeft(i)] as const).filter(x => x[1] > 0);
-    const p = popup('So close!', { noClose: true }, el('p', '', 'Out of moves. Still to go:'), el('div', 'row', ...left.map(([g, n]) => el('div', 'goal', goalImg(g), String(n)))), el('p', '', `You have ${save.coins} coins.`), el('div', 'row',
-      (() => { const x = button('btn gold', () => { if (save.coins < EXTRA) { toast('i_coin', 'Not enough coins', 'Win puzzles or sell eggs'); return; } save.coins -= EXTRA; flush(); sfx.star(); p.close(); this.e.movesLeft += 5; this.drawMoves(); void (async () => { const f = this.e.place(['rocketH']); if (f) await this.show(f); this.modal = false; this.playing = false; })(); }, '5 more moves', img('i_coin'), String(EXTRA)); x.dataset.id = 'more'; return x; })(),
+    const p = popup('So close!', { noClose: true }, el('p', '', "You're out of moves, and you still need:"), el('div', 'row', ...left.map(([g, n]) => el('div', 'goal', goalImg(g), String(n)))), el('p', '', `You have ${save.coins} coins.`), el('div', 'row',
+      (() => { const x = button('btn gold', () => { if (save.coins < EXTRA) { toast('i_coin', 'Not enough coins', 'Win puzzles or sell some eggs'); return; } save.coins -= EXTRA; flush(); sfx.star(); p.close(); this.e.movesLeft += 5; this.drawMoves(); void (async () => { const f = this.e.place(['rocketH']); if (f) await this.show(f); this.modal = false; this.playing = false; })(); }, '5 more moves', img('i_coin'), String(EXTRA)); x.dataset.id = 'more'; return x; })(),
       (() => { const x = button('btn plain', () => { p.close(); this.failed(); }, 'Give up'); x.dataset.id = 'give'; return x; })()));
   }
   private failed(): void {
     this.over = true; loseLife(); save.streak = 0; flush();
-    const p = popup('Feathers everywhere', { noClose: true }, img('piper_0', 'hero'), el('p', '', save.lives ? `Piper is laughing. Show that dog who runs this farm! Hearts left: ${save.lives}` : 'You are out of hearts. One grows back every 20 minutes.'), el('div', 'row', save.lives ? (() => { const x = button('btn gold', () => { p.close(); this.scene.restart({ level: this.level, daily: this.daily }); }, 'Try again'); x.dataset.id = 'retry'; return x; })() : null, button('btn', () => { p.close(); this.scene.start('Hub'); }, 'Farm')));
+    const p = popup('Aw, cluck!', { noClose: true }, img('piper_0', 'hero'), el('p', '', save.lives ? `Piper thinks this is hilarious. Go show her who runs this farm! You have ${save.lives} ${save.lives > 1 ? 'hearts' : 'heart'} left.` : "You're out of hearts, but a new one grows back every 20 minutes."), el('div', 'row', save.lives ? (() => { const x = button('btn gold', () => { p.close(); this.scene.restart({ level: this.level, daily: this.daily }); }, 'Try again'); x.dataset.id = 'retry'; return x; })() : null, button('btn', () => { p.close(); this.scene.start('Hub'); }, 'Farm')));
   }
 }

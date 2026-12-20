@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { registerSW } from 'virtual:pwa-register';
-import { el, button, root, img } from './ui/ui';
+import { el, button, root, img, playStory } from './ui/ui';
+import { STORY, TIPS } from './data/story';
 import { measure, view } from './systems/view';
 import { unlockAudio } from './systems/audio';
 import { save, flush } from './systems/save';
@@ -8,6 +9,7 @@ import { Boot, Title } from './scenes/title';
 import { Hub } from './scenes/hub';
 import { Match } from './scenes/match';
 import { Hunt } from './scenes/hunt';
+import { Dance } from './scenes/dance';
 
 // Light deterrent only. The hash is public; nothing private ships with the game.
 const PW_HASH = 'aa99a404b865b8dfbeed83b7ff711c2db3a042ff1ad729d5d5810d8e1f36a1a9', OK_KEY = 'ccbb_ok';
@@ -24,7 +26,7 @@ function launch(): void {
     const game = new Phaser.Game({
       type: Phaser.AUTO, parent: 'game', backgroundColor: '#27364f', width: Math.round(innerWidth * view.dpr), height: Math.round(innerHeight * view.dpr),
       scale: { mode: Phaser.Scale.NONE, zoom: 1 / view.dpr }, audio: { noAudio: true }, banner: false, render: { antialias: true, powerPreference: 'high-performance' }, input: { activePointers: 1, windowEvents: false },
-      scene: [Boot, Title, Hub, Match, Hunt],
+      scene: [Boot, Title, Hub, Match, Hunt, Dance],
     });
     let t = 0;
     const resize = () => { clearTimeout(t); t = window.setTimeout(() => {
@@ -35,7 +37,7 @@ function launch(): void {
       game.events.emit('relayout');
     }, 120); };
     addEventListener('resize', resize); addEventListener('orientationchange', resize);
-    if (import.meta.env.DEV || localStorage.getItem('ccbb_test')) (window as any).__cc = { game, save, flush, view };
+    if (import.meta.env.DEV || localStorage.getItem('ccbb_test')) (window as any).__cc = { game, save, flush, view, playStory, STORY, TIPS };
   };
   if (innerWidth >= innerHeight || innerWidth > 600) go();
   else { const turn = () => { if (innerWidth >= innerHeight) { removeEventListener('resize', turn); setTimeout(go, 150); } }; addEventListener('resize', turn); }

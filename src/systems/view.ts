@@ -20,12 +20,16 @@ export const tween = (s: Phaser.Scene, cfg: object): Promise<void> => new Promis
 export const wait = (s: Phaser.Scene, ms: number): Promise<void> => new Promise(res => { s.time.delayedCall(ms, () => res()); });
 
 /** Speech bubble in the world. Every sound in the game gets one of these. */
-export function bubble(s: Phaser.Scene, x: number, y: number, text: string, ms = 1500, size = 26): Phaser.GameObjects.Container {
-  const t = s.add.text(0, 0, text, { fontFamily: 'Grandstander Variable', fontStyle: '700', fontSize: `${size}px`, color: '#4a2230', align: 'center', wordWrap: { width: 330 }, resolution: view.S }).setOrigin(.5);
+export function bubble(s: Phaser.Scene, x: number, y: number, text: string, ms = 1500, size = 26, wrap = 330): Phaser.GameObjects.Container {
+  const t = s.add.text(0, 0, text, { fontFamily: 'Grandstander Variable', fontStyle: '700', fontSize: `${size}px`, color: '#4a2230', align: 'center', wordWrap: { width: wrap }, resolution: view.S }).setOrigin(.5);
   const w = t.width + 34, h = t.height + 20, g = s.add.graphics();
   g.fillStyle(0x4a2230, .22).fillRoundedRect(-w / 2 + 2, -h / 2 + 6, w, h, 20);
-  g.fillStyle(0xffffff).fillRoundedRect(-w / 2, -h / 2, w, h, 20).fillTriangle(-11, h / 2 - 2, 11, h / 2 - 2, 2, h / 2 + 16);
-  const c = s.add.container(x, y - h / 2, [g, t]).setDepth(5000).setScale(0);
+  g.fillStyle(0xffffff).fillRoundedRect(-w / 2, -h / 2, w, h, 20);
+  // Keep the whole bubble on screen; the tail still points at whoever is talking.
+  const cam = s.cameras.main, mx = cam.scrollX + cam.width / 2, my = cam.scrollY + cam.height / 2, hw = cam.width / cam.zoom / 2, hh = cam.height / cam.zoom / 2, edge = (v: number, lo: number, hi: number) => lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v));
+  const bx = edge(x, mx - hw + w / 2 + 14 + view.safe.l, mx + hw - w / 2 - 14 - view.safe.r), by = edge(y - h / 2, my - hh + h / 2 + 14 + view.safe.t, my + hh - h / 2 - 20), tip = edge(x - bx, -w / 2 + 30, w / 2 - 30);
+  g.fillTriangle(tip - 11, h / 2 - 2, tip + 11, h / 2 - 2, tip + 2, h / 2 + 16);
+  const c = s.add.container(bx, by, [g, t]).setDepth(5000).setScale(0);
   s.tweens.add({ targets: c, scale: 1, duration: 220, ease: 'Back.Out' });
   s.tweens.add({ targets: c, alpha: 0, y: c.y - 14, delay: ms, duration: 220, onComplete: () => c.destroy() });
   return c;
@@ -38,6 +42,7 @@ export function makeTextures(s: Phaser.Scene): void {
   mk('fx_glow', 256, 256, g => radial(g, 256, [[0, 'rgba(255,255,255,.85)'], [1, 'rgba(255,255,255,0)']]));
   mk('fx_shadow', 128, 128, g => radial(g, 128, [[0, 'rgba(52,48,92,.42)'], [.6, 'rgba(52,48,92,.24)'], [1, 'rgba(52,48,92,0)']]));
   mk('fx_streak', 256, 48, g => { const l = g.createLinearGradient(0, 0, 256, 0); l.addColorStop(0, 'rgba(255,255,255,0)'); l.addColorStop(.8, 'rgba(255,244,190,.95)'); l.addColorStop(1, 'rgba(255,255,255,1)'); g.fillStyle = l; g.beginPath(); g.ellipse(128, 24, 128, 18, 0, 0, 7); g.fill(); });
+  mk('fx_confetti', 20, 12, g => { g.fillStyle = '#fff'; g.fillRect(0, 0, 20, 12); });
   mk('fx_ring', 256, 256, g => { g.strokeStyle = 'rgba(255,240,180,.95)'; g.lineWidth = 16; g.beginPath(); g.arc(128, 128, 112, 0, 7); g.stroke(); });
   mk('fx_spark', 48, 48, g => { g.fillStyle = '#fff'; g.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, r = i % 2 ? 6 : 23; g.lineTo(24 + Math.cos(a) * r, 24 + Math.sin(a) * r); } g.fill(); });
 }

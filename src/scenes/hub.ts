@@ -3,7 +3,7 @@ import { achieve, bookPopup, button, clearUi, el, giftPopup, giftReady, goalImg,
 import { H, bubble, domToWorld, fitCamera, snowfall, tween, view, wait } from '../systems/view';
 import { bump, dayNumber, flush, nestEggs, once, save, tickLives, today, EGG_MS, NEST_MAX } from '../systems/save';
 import { sfx } from '../systems/audio';
-import { HENS, LINES, STORY } from '../data/story';
+import { CHICKEN_LINE, HENS, LINES, STORY } from '../data/story';
 import { TASKS, openTasks, type Task } from '../data/tasks';
 import { LEVELS, dailyLevel } from '../data/levels';
 import type { LevelDef } from '../match/engine';
@@ -15,15 +15,18 @@ const SPOT: Record<string, [number, number, number]> = {
   coop: [232, 196, 118], barn: [570, 186, 142], cook: [232, 408, 128], market: [640, 410, 122],
   drift: [300, 214, 50], snow: [512, 282, 66], tree: [400, 236, 96], fence: [128, 268, 44], arch: [436, 412, 88], nest: [172, 212, 24],
 };
+/** Goes through every line before repeating one. */
+const bags: Record<string, string[]> = {};
+const say = (who: string): string => { if (!bags[who]?.length) bags[who] = Phaser.Utils.Array.Shuffle([...LINES[who]]); return bags[who].pop()!; };
 const ZONES: [number, number, number, number][] = [[330, 225, 530, 300], [160, 205, 330, 232], [480, 195, 660, 222], [170, 415, 350, 438], [560, 418, 700, 440]];
 interface Hen { o: Phaser.GameObjects.Image; sh: Phaser.GameObjects.Image; h: typeof HENS[0]; size: number; mode: 'idle' | 'walk' | 'peck' | 'flee' | 'nap'; t: number; tx: number; ty: number; phase: number }
 
 export class Hub extends Phaser.Scene {
   private hens: Hen[] = []; private busy = false; private objs: Record<string, Phaser.GameObjects.Image[]> = {}; private taps = 0; private samOut = false;
-  private people: Phaser.GameObjects.Image[] = []; private nest: Phaser.GameObjects.Container | null = null; private vel = { x: 0, y: 0 }; private hudEls: { todo?: HTMLElement; play?: HTMLElement } = {}; private piperT = 0;
+  private people: Phaser.GameObjects.Image[] = []; private nest: Phaser.GameObjects.Container | null = null; private vel = { x: 0, y: 0 }; private hudEls: { todo?: HTMLElement; play?: HTMLElement } = {}; private piperT = 0; private cue = 0;
   constructor() { super('Hub'); }
   create(data: { won?: number }): void {
-    clearUi(); this.hens = []; this.busy = false; this.objs = {}; this.taps = 0; this.samOut = false; this.people = []; this.nest = null; this.vel = { x: 0, y: 0 }; this.piperT = 18000 + Math.random() * 20000;
+    clearUi(); this.hens = []; this.busy = false; this.objs = {}; this.taps = 0; this.samOut = false; this.people = []; this.nest = null; this.vel = { x: 0, y: 0 }; this.cue = 0; this.piperT = 18000 + Math.random() * 20000;
     fitCamera(this); this.add.image(0, 0, 'bg_farm').setOrigin(0).setDisplaySize(WW, WH);
     for (const b of ['coop', 'barn', 'cook', 'market']) this.building(b);
     if (save.tasks.drift === undefined) this.prop('drift', 'd_drift');
@@ -40,12 +43,17 @@ export class Hub extends Phaser.Scene {
   private cx = 0; private cy = 0;
   private look(x: number, y: number): void { const w = view.W / 2, h = H / 2; this.cx = view.W >= WW ? WW / 2 : Phaser.Math.Clamp(x, w, WW - w); this.cy = Phaser.Math.Clamp(y, h, WH - h); this.cameras.main.centerOn(this.cx, this.cy); if (view.W > WW) this.cameras.main.setZoom(view.S * view.W / WW); }
   private async glide(x: number, y: number, ms = 600): Promise<void> { const o = { x: this.cx, y: this.cy }; await tween(this, { targets: o, x, y, duration: ms, ease: 'Sine.InOut', onUpdate: () => this.look(o.x, o.y) }); }
+  /** Speech on the farm: slide the view over first if the words would land under the counters or side buttons. */
+  private speak(x: number, y: number, text: string, ms = 1500): void {
+    const hw = view.W / 2, top = this.cy - H / 2 + 175 + view.safe.t, left = this.cx - hw + 290 + view.safe.l, right = this.cx + hw - 290 - view.safe.r, dy = Math.min(0, y - top), dx = x < left ? x - left : x > right ? x - right : 0; this.vel = { x: 0, y: 0 };
+    if (!dx && !dy) { bubble(this, x, y, text, ms); return; } void this.glide(this.cx + dx, this.cy + dy, 240).then(() => bubble(this, x, y, text, ms));
+  }
   private dragged = 0;
   private pan(): void {
     this.input.on('pointerdown', () => { this.dragged = 0; this.vel = { x: 0, y: 0 }; });
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => { if (!p.isDown || this.busy) return; const dx = (p.x - p.prevPosition.x) / view.S, dy = (p.y - p.prevPosition.y) / view.S; this.dragged += Math.abs(dx) + Math.abs(dy); if (this.dragged > 12) { this.look(this.cx - dx, this.cy - dy); this.vel = { x: -dx, y: -dy }; } });
   }
-  private tappable(o: Phaser.GameObjects.Image, fn: () => void): void { o.setInteractive({ useHandCursor: true }); o.on('pointerup', () => { if (this.dragged <= 12 && !this.busy) fn(); }); }
+  private tappable(o: Phaser.GameObjects.Image, fn: (cue: number) => void): void { o.setInteractive({ useHandCursor: true }); o.on('pointerup', () => { if (this.dragged > 12 || this.busy) return; const cue = this.cue; this.cue = 0; fn(cue); }); }
 
   // ---------- map pieces ----------
   private stand(key: string, sx: number, sy: number, h: number, depthY = sy): Phaser.GameObjects.Image {
@@ -57,9 +65,9 @@ export class Hub extends Phaser.Scene {
     this.tappable(o, () => {
       this.squish(o);
       if (id === 'market' && done) return sellPopup();
-      if (done && id === 'cook') { sfx.tap(); bubble(this, o.x, o.y - o.displayHeight, pick(['Something smells buttery.', '*bubble bubble*', 'Pie o\'clock!'])); return; }
-      if (done) { bubble(this, o.x, o.y - o.displayHeight, id === 'coop' ? '*happy clucking*' : 'Howdy, barn.'); sfx.bawk(); return; }
-      if (openTasks(save.tasks).some(t => t.id === id)) this.openTasks(); else bubble(this, o.x, o.y - o.displayHeight, 'Not yet! Check the to-do list.');
+      if (done && id === 'cook') { sfx.tap(); this.speak(o.x, o.y - o.displayHeight, pick(['Something smells amazing.', '*bubble bubble*', 'Is it pie time yet?'])); return; }
+      if (done) { this.speak(o.x, o.y - o.displayHeight, id === 'coop' ? '*happy clucking*' : 'Nice barn!'); sfx.bawk(); return; }
+      if (openTasks(save.tasks).some(t => t.id === id)) this.openTasks(); else this.speak(o.x, o.y - o.displayHeight, 'Not yet! Check your to-do list first.');
     });
   }
   private prop(id: string, key: string): void { const [x, y, h] = SPOT[id], o = this.stand(key, x, y, h); this.objs[id] = [o, o.getData('sh')]; this.tappable(o, () => { this.squish(o); sfx.tap(); if (openTasks(save.tasks).some(t => t.id === id)) this.openTasks(); }); }
@@ -69,22 +77,27 @@ export class Hub extends Phaser.Scene {
     this.people.forEach(o => { (o.getData('sh') as Phaser.GameObjects.Image).destroy(); o.destroy(); }); this.people = [];
     const add = (k: string, x: number, y: number, h: number, who: string, snd: () => void) => {
       const o = this.stand(k, x, y, h); this.people.push(o); this.tweens.add({ targets: o, scaleY: o.scaleY * 1.02, duration: 850 + Math.random() * 300, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
-      this.tappable(o, () => { snd(); bubble(this, o.x, o.y - o.displayHeight - 6, pick(LINES[who]), 2300); });
+      this.tappable(o, cue => {
+        if (who === 'ryan' && cue && Date.now() - cue < 20_000) return this.dance();
+        const line = say(who); if (line === CHICKEN_LINE) this.cue = Date.now(); snd(); this.speak(o.x, o.y - o.displayHeight - 6, line, 2300);
+      });
     };
     const w = save.wear;
     add(w.ryan === 'ryancow' ? 'ryancow_0' : 'ryan_0', 318, 418, 70, 'ryan', sfx.tap); add(w.vanessa === 'vanchick' ? 'vanchick_2' : 'vanessa_3', 352, 208, 68, 'vanessa', sfx.tap);
     add({ lana: 'lana_0', farmer: 'lanaout_0', pink: 'lanaout_2' }[w.lana] ?? 'lana_0', 456, 284, 46, 'lana', sfx.giggle); add('ace_5', 545, 442, 22, 'ace', sfx.woof); if (save.tasks.cook !== undefined) add('sam_5', 356, 440, 28, 'sam', sfx.woof);
   }
+  /** Easter egg: tap Vanessa until she says "chicken, chicken, chicken", then tap Ryan. */
+  private dance(): void { this.busy = true; this.cameras.main.fade(350, 39, 54, 79); this.time.delayedCall(380, () => this.scene.start('Dance')); }
   private drawNest(): void {
     if (save.tasks.coop === undefined) return; this.nest?.destroy();
     const n = nestEggs(), [x, y, h] = SPOT.nest, o = this.add.image(0, 0, 'i_nest').setOrigin(.5, .9); o.setScale(h * U * 1.3 / o.height); const c = this.add.container(x * U, y * U, [o]).setDepth(10 + y * U); this.nest = c;
     if (!n) o.setTint(0xb9b0b8).setAlpha(.75);
     else { const tag = this.add.text(0, -h * U * 1.45, `${n}`, { fontFamily: 'Grandstander Variable', fontStyle: '800', fontSize: '30px', color: '#4a2230', backgroundColor: '#fff4da', padding: { x: 14, y: 5 }, resolution: view.S }).setOrigin(.5); c.add(tag); this.tweens.add({ targets: tag, y: tag.y - 8, duration: 600, yoyo: true, repeat: -1, ease: 'Sine.InOut' }); }
     this.tappable(o, () => {
-      const k = nestEggs(); if (!k) { bubble(this, c.x, c.y - 60, 'Still warming up. Come back later!'); return; }
+      const k = nestEggs(); if (!k) { this.speak(c.x, c.y - 60, 'No eggs yet. Come back in a bit!'); return; }
       save.eggs += k; save.nestAt = k >= NEST_MAX ? Date.now() : save.nestAt + k * EGG_MS; flush(); if (bump('eggs', k) >= 40) achieve('eggs');
       for (let i = 0; i < k; i++) { const e = this.add.image(c.x, c.y - 20, 't0').setScale(.28).setDepth(4500); this.tweens.add({ targets: e, x: c.x + (Math.random() - .5) * 170, y: c.y - 90 - Math.random() * 70, alpha: { from: 1, to: 0, delay: 350, duration: 300 }, delay: i * 50, duration: 600, ease: 'Back.Out', onComplete: () => e.destroy() }); }
-      sfx.coin(); bubble(this, c.x, c.y - 70, save.tasks.market === undefined ? `+${k} eggs! (${save.eggs} saved up)` : `+${k} eggs! Sell them at the market.`, 2200); this.drawNest();
+      sfx.coin(); this.speak(c.x, c.y - 70, save.tasks.market === undefined ? `+${k} eggs! (${save.eggs} saved up)` : `+${k} eggs! Sell them at the market.`, 2200); this.drawNest();
     });
   }
 
@@ -99,7 +112,7 @@ export class Hub extends Phaser.Scene {
   private goTo(b: Hen, far = false): void { const z = pick(ZONES), near = Phaser.Math.Between(-150, 150); b.tx = far || Math.random() < .25 ? Phaser.Math.Between(z[0], z[2]) * U : Phaser.Math.Clamp(b.o.x + near, 150 * U, 700 * U); b.ty = far ? Phaser.Math.Between(z[1], z[3]) * U : Phaser.Math.Clamp(b.o.y + near * .25, 195 * U, 445 * U); }
   private poke(b: Hen): void {
     sfx.bawk(); const n = bump('taps'); if (n >= 25) achieve('taps'); this.taps++;
-    bubble(this, b.o.x, b.o.y - b.size - 4, Math.random() < .25 ? pick(LINES.henFunny) : pick(LINES.hen), 1500);
+    this.speak(b.o.x, b.o.y - b.size - 4, Math.random() < .25 ? pick(LINES.henFunny) : pick(LINES.hen), 1500);
     if (b.mode !== 'flee') { b.mode = 'idle'; b.t = 1200; this.tweens.add({ targets: b.o, angle: { from: -9, to: 9 }, duration: 80, yoyo: true, repeat: 2, onComplete: () => b.o.setAngle(0) }); }
     if (this.taps >= 3 && !this.samOut) { this.taps = 0; void this.releaseSam(b); }
   }
@@ -107,13 +120,13 @@ export class Hub extends Phaser.Scene {
     this.samOut = true; achieve('sam'); const left = this.cx - view.W / 2 - 160, right = this.cx + view.W / 2 + 160, y = b.o.y + 8;
     const s = this.add.image(left, y, 'sam_4').setOrigin(.5, .97); s.setScale(104 / s.height).setDepth(10 + y); const sh = this.add.image(left, y, 'fx_shadow').setDisplaySize(190, 40).setDepth(2); sfx.woof();
     this.hens.forEach(h => { h.mode = 'flee'; h.t = 3200; this.goTo(h, true); this.face(h, h.h.a); });
-    this.time.delayedCall(420, () => { bubble(this, b.o.x, y - 130, '*WOOF WOOF!* (Just saying hi!)', 1800); sfx.woof(); }); this.time.delayedCall(900, () => { sfx.bawk(); const h = pick(this.hens); bubble(this, h.o.x, h.o.y - 90, 'BAWK BAWK BAWK!', 1300); });
+    this.time.delayedCall(420, () => { bubble(this, b.o.x, y - 130, '*WOOF WOOF!* (I just wanna say hi!)', 1800); sfx.woof(); }); this.time.delayedCall(900, () => { sfx.bawk(); const h = pick(this.hens); bubble(this, h.o.x, h.o.y - 90, 'BAWK BAWK BAWK!', 1300); });
     this.tweens.add({ targets: s, y: y - 24, duration: 170, yoyo: true, repeat: -1, ease: 'Sine.Out' });
     await tween(this, { targets: [s, sh], x: right, duration: 2500 }); this.tweens.killTweensOf(s); s.destroy(); sh.destroy(); await wait(this, 3000); this.samOut = false;
   }
   private piperRun(): void {
     const y = (Math.random() < .5 ? 132 : 320) * U, x0 = this.cx + view.W / 2 + 170, x1 = this.cx - view.W / 2 - 170, p = this.add.image(x0, y, 'piper_1').setOrigin(.5, .97).setDepth(10 + y); p.setScale(96 / p.height); let caught = false;
-    bubble(this, this.cx + view.W / 4, y - 120, pick(['*yip yip!* You cannot catch me!', '*howwwl!*', '*sniff* Ooh, a fence!']), 1600); sfx.bark();
+    bubble(this, this.cx + view.W / 4, y - 120, pick(["*yip yip!* Can't catch me!", '*howwwl!*', 'Ooh, what are we doing over here?']), 1600); sfx.bark();
     this.tweens.add({ targets: p, y: y - 30, duration: 230, yoyo: true, repeat: -1, ease: 'Sine.Out' }); this.tweens.add({ targets: p, x: x1, duration: 4600, onComplete: () => { this.tweens.killTweensOf(p); p.destroy(); } });
     p.setInteractive(new Phaser.Geom.Rectangle(-60, -60, p.width + 120, p.height + 120), Phaser.Geom.Rectangle.Contains).on('pointerdown', () => { if (caught || this.busy) return; caught = true; save.coins += 15; flush(); refreshPills(); sfx.coin(); bubble(this, p.x, p.y - 110, 'Hey! I was stealing those! (+15 coins)', 2000); if (bump('piper') >= 3) achieve('piper'); });
   }
@@ -127,24 +140,24 @@ export class Hub extends Phaser.Scene {
   }
   private refreshHud(): void {
     const { todo, play } = this.hudEls, open = openTasks(save.tasks), can = open.filter(t => t.cost <= save.stars).length, next = open.find(t => t.cost <= save.stars) ?? open[0];
-    todo?.replaceChildren(img(next?.icon ?? 'i_tasks'), el('span', '', next?.title ?? 'All done! See what is next'), ...(can ? [el('span', 'dot', String(can))] : []));
+    todo?.replaceChildren(img(next?.icon ?? 'i_tasks'), el('span', '', next?.title ?? "All done! See what's next"), ...(can ? [el('span', 'dot', String(can))] : []));
     const l = LEVELS[save.level - 1]; if (play) { play.className = `btn gold play ${l?.hard ? 'hard' : ''}`; play.replaceChildren(l ? `Level ${l.id}` : 'Daily Scramble', el('small', '', l ? (l.hard ? 'Hard!' : 'Play') : save.puzzleDay === today() ? 'Done for today' : 'New today')); } refreshPills();
   }
   private openTasks(): void { if (this.busy) return; tasksPopup((t, i) => void this.doTask(t, i), () => this.startLevel()); }
   startLevel(): void {
     if (this.busy) return; tickLives(); const daily = save.level > LEVELS.length, l: LevelDef = daily ? dailyLevel(dayNumber()) : LEVELS[save.level - 1];
-    if (daily && save.puzzleDay === today()) { popup('Daily Scramble', {}, img('lana_2', 'hero'), el('p', '', 'You already cracked today\'s puzzle. Fresh eggs tomorrow!')); return; }
+    if (daily && save.puzzleDay === today()) { popup('Daily Scramble', {}, img('lana_2', 'hero'), el('p', '', 'You already finished today\'s puzzle. Come back tomorrow for a new one!')); return; }
     if (!save.lives) return heartsPopup(() => this.startLevel());
     const streak = Math.min(3, save.streak), boosts = ['p_rocket', 'p_bomb', 'p_rainbow'].slice(0, streak);
-    const p = popup(daily ? 'Daily Scramble' : `Level ${l.id}${l.hard ? ': hard one!' : ''}`, {}, el('div', 'row', ...l.goals.map(g => el('div', 'goal', goalImg(g), String(g.n)))), el('p', '', `${l.moves} moves`),
-      boosts.length ? el('div', 'row', ...boosts.map(b => { const i = img(b); i.style.height = '3rem'; return i; }), el('span', '', `Win streak! You start with ${streak > 1 ? 'these' : 'this'}.`)) : el('p', '', 'Win in a row to start the next puzzle with free power-ups.'), (() => { const b = button('btn gold', () => { p.close(); this.scene.start('Match', { level: l, daily }); }, 'Play'); b.dataset.id = 'go'; return b; })());
+    const p = popup(daily ? 'Daily Scramble' : `Level ${l.id}${l.hard ? ': it\'s a hard one!' : ''}`, {}, el('div', 'row', ...l.goals.map(g => el('div', 'goal', goalImg(g), String(g.n)))), el('p', '', `${l.moves} moves`),
+      boosts.length ? el('div', 'row', ...boosts.map(b => { const i = img(b); i.style.height = '3rem'; return i; }), el('span', '', `You're on a roll! You get ${streak > 1 ? 'these' : 'this'} for free.`)) : el('p', '', "Win a few in a row and you'll start with free power-ups."), (() => { const b = button('btn gold', () => { p.close(); this.scene.start('Match', { level: l, daily }); }, 'Play'); b.dataset.id = 'go'; return b; })());
   }
 
   // ---------- story beats ----------
   private async arrive(won?: number): Promise<void> {
     if (won) { this.busy = true; await wait(this, 350); const t = document.querySelector('[data-pill=stars]'); if (t) { const to = domToWorld(this, t), s = this.add.image(this.cx, this.cy, 'i_star').setDepth(6000).setScale(0); await tween(this, { targets: s, scale: 1, angle: 360, duration: 420, ease: 'Back.Out' }); await tween(this, { targets: s, x: to.x, y: to.y, scale: .3, duration: 480, ease: 'Cubic.In' }); s.destroy(); sfx.star(); } this.busy = false; this.refreshHud(); }
-    if (once('welcome')) { this.busy = true; await talk([['vanessa', 'vanessa_3', 'First job: dig out the path to the coop. Every job takes stars, and puzzles are how we earn stars.'], ['ryan', 'ryan_3', 'Big yellow button, bottom right. I will hold the shovel. Supportively.']]); this.busy = false; }
-    else if (save.level === 2 && save.tasks.drift === undefined && once('firstStar')) { this.busy = true; await talk([['vanessa', 'vanessa_2', 'You got a star! Open the to-do list, bottom left, and put it to work.']]); this.busy = false; }
+    if (once('welcome')) { this.busy = true; await talk([['vanessa', 'vanessa_3', "First job: let's dig out the path to the coop. Every job takes stars, and you earn those by winning puzzles."], ['ryan', 'ryan_3', "Hit the big yellow button down on the right. I'll hold the shovel and cheer."]]); this.busy = false; }
+    else if (save.level === 2 && save.tasks.drift === undefined && once('firstStar')) { this.busy = true; await talk([['vanessa', 'vanessa_2', "You got a star! Open the to-do list down on the left and let's put it to work."]]); this.busy = false; }
     else if (giftReady() && save.level > 1 && !won) giftPopup();
     if (openTasks(save.tasks).length === 0 && save.tasks.finale === undefined) await this.finale();
   }
@@ -158,12 +171,12 @@ export class Hub extends Phaser.Scene {
     if (t.id === 'fence') this.prop('fence', 'd_fence1'); else if (t.pick) this.prop(t.id, t.pick[choice].art); else if (t.id !== 'drift') this.building(t.id);
     const now = this.objs[t.id]?.[0]; if (now) { const s = now.scaleX; now.setScale(s * 1.1, s * .5); sfx.star(); await tween(this, { targets: now, scaleX: s, scaleY: s, duration: 700, ease: 'Elastic.Out' }); } this.stars(x * U, (y - h / 2) * U);
     if (t.id === 'cook') { save.recipes.push('potpie'); flush(); } if (t.id === 'coop') { save.nestAt = Date.now() - EGG_MS * 4; flush(); this.drawNest(); HENS.slice(3, 5).forEach((q, i) => this.hen(q, i + 1)); }
-    await wait(this, 500); await playStory(STORY[t.id]); this.drawPeople(); if (t.id === 'cook') toast('i_pie', 'First recipe card!', 'It is in the memory book'); if (t.id === 'barn') toast('ryancow_0', 'New outfit: Howdy Hat', 'Memory book, Outfits'); if (t.id === 'tree') toast('lanaout_2', 'New outfit: Pink Bow', 'Memory book, Outfits'); if (t.id === 'market') toast('lanaout_0', 'New outfit: Farm Boss', 'Memory book, Outfits');
+    await wait(this, 500); await playStory(STORY[t.id]); this.drawPeople(); if (t.id === 'cook') toast('i_pie', 'Your first recipe!', "It's in your memory book"); if (t.id === 'barn') toast('ryancow_0', 'New outfit: Howdy Hat', 'Memory book, Outfits'); if (t.id === 'tree') toast('lanaout_2', 'New outfit: Pink Bow', 'Memory book, Outfits'); if (t.id === 'market') toast('lanaout_0', 'New outfit: Farm Boss', 'Memory book, Outfits');
     this.busy = false; this.refreshHud(); if (!openTasks(save.tasks).length) await this.finale();
   }
   private async finale(): Promise<void> {
     if (save.tasks.finale !== undefined || TASKS.some(t => save.tasks[t.id] === undefined)) return; this.busy = true; await wait(this, 500); await playStory(STORY.finale); save.tasks.finale = 0; save.scraps = 1; save.coins += 200; save.gold++; flush(); this.busy = false; this.refreshHud(); sfx.win();
-    popup('Chapter 1 complete!', {}, img('i_scrap', 'hero'), el('p', '', 'You found the first piece of the letter, a golden egg and 200 coins. Chapter 2 is hatching soon. Until then, there is a new Daily Scramble every day.'), button('btn gold', () => { document.querySelector('.veil')?.remove(); }, 'Hooray! Bawk!'));
+    popup('Chapter 1 complete!', {}, img('i_scrap', 'hero'), el('p', '', "You found the first piece of the letter, plus a golden egg and 200 coins! Chapter 2 is coming soon. Until then, there's a new Daily Scramble every day."), button('btn gold', () => { document.querySelector('.veil')?.remove(); }, 'Hooray! Bawk!'));
     for (let i = 0; i < 8; i++) this.time.delayedCall(i * 220, () => this.stars(this.cx + (Math.random() - .5) * 900, this.cy + (Math.random() - .5) * 420));
   }
   private poof(x: number, y: number, r: number): void { const e = this.add.particles(x, y, 'fx_dot', { lifespan: 800, speed: { min: r * .5, max: r * 1.7 }, scale: { start: 1.7, end: .3 }, alpha: { start: .95, end: 0 }, emitting: false, tint: [0xffffff, 0xe9e4f5, 0xf4e6cf] }).setDepth(3800); e.explode(30); this.time.delayedCall(1200, () => e.destroy()); }

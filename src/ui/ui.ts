@@ -55,22 +55,42 @@ const VOICE: Record<string, () => void> = { lana: sfx.giggle, ace: sfx.woof, sam
 export function playStory(scenes: Scene[]): Promise<void> {
   return new Promise(done => {
     const wrap = el('div', 'story'), bg = el('div', 'bg'), stage = el('div'), say = el('div', 'say'); let si = 0, li = -1, side = 'r', last = '', born = 0;
-    const finish = () => { wrap.remove(); done(); };
+    let pic: HTMLImageElement | null = null, low = false, exit: (() => Promise<unknown>) | null = null, leaving = false;
+    const finish = () => { removeEventListener('resize', place); wrap.remove(); done(); };
     const skip = button('btn plain skip', finish, 'Skip'); wrap.append(bg, stage, say, skip);
+    /** Nobody may ever hide behind the words: long, low poses stand on top of the text box, everyone else fits in the side column. */
+    const place = () => {
+      const p = pic; if (!p?.naturalWidth) return; const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), a = p.naturalWidth / p.naturalHeight, over = a > 1.5;
+      wrap.classList.toggle('over', over);
+      if (over) { const box = say.getBoundingClientRect(), floor = innerHeight - box.top + 1.6 * rem, h = Math.min(24 * rem, innerHeight - floor - 4.4 * rem, innerWidth * .6 / a); p.style.height = `${h}px`; p.style.bottom = `${floor}px`; }
+      else { p.style.height = `${Math.min(low ? 21 : 31, 23.6 / a)}rem`; p.style.bottom = ''; }
+      p.style.visibility = '';
+    };
+    /** Run in, snatch the prop where it lies, and bolt on the next tap. */
+    const grab = (p: HTMLImageElement, prop: HTMLImageElement) => {
+      let held = false; const ready = (async () => {
+        await p.decode().catch(() => {}); place(); sfx.page(); await p.animate([{ transform: `translateX(${innerWidth}px)` }, { transform: 'none' }], { duration: 620, easing: 'cubic-bezier(.2,.8,.3,1)' }).finished.catch(() => {});
+        const r = p.getBoundingClientRect(), from = prop.getBoundingClientRect(), h = r.height * .42, w = h * prop.naturalWidth / prop.naturalHeight, x = r.left + r.width * .1 - w, y = r.top + r.height * .4 - h * .5;
+        prop.style.cssText = `animation:none;margin:0;left:${x}px;top:${y}px;height:${h}px;transform:rotate(-12deg)`; held = true; sfx.swap();
+        await prop.animate([{ left: `${from.left}px`, top: `${from.top}px`, height: `${from.height}px`, transform: 'none' }, {}], { duration: 240, easing: 'ease-in' }).finished.catch(() => {});
+      })();
+      exit = async () => { await ready; if (!held) return; sfx.bark(); const off = { transform: `translateX(${-innerWidth * 1.1}px)` }, o = { duration: 620, easing: 'cubic-bezier(.5,0,.8,.5)', fill: 'forwards' as const }; say.style.opacity = '0'; await Promise.all([p.animate([{}, off], o).finished, prop.animate([{}, { transform: `${off.transform} rotate(-12deg)` }], o).finished].map(q => q.catch(() => {}))); say.style.opacity = ''; };
+    };
     const show = () => {
-      const sc = scenes[si], [who, pose, text] = sc.lines[li];
+      const sc = scenes[si], [who, pose, text, act] = sc.lines[li];
       if (li === 0) { bg.style.backgroundImage = sc.bg ? `url(${art('bg_' + sc.bg)})` : 'none'; bg.style.animation = 'none'; void bg.offsetWidth; bg.style.animation = ''; }
       if (who !== last) side = side === 'l' ? 'r' : 'l'; last = who;
-      wrap.className = `story ${who === 'narrator' ? 'narr' : side}`;
-      const dog = who === 'ace' || who === 'sam' || who === 'piper' || who === 'lana';
-      stage.replaceChildren(); if (sc.prop) stage.append(img(sc.prop, 'prop'));
-      if (pose) { const p = img(pose, `who ${side} ${dog ? 'low' : ''}`); if (who === 'narrator') p.hidden = true; stage.append(p); }
+      wrap.className = `story ${who === 'narrator' ? 'narr' : side}`; exit = null;
+      low = who === 'ace' || who === 'sam' || who === 'piper' || who === 'lana';
+      const prop = sc.prop ? img(sc.prop, 'prop') : null; stage.replaceChildren(); if (prop) stage.append(prop);
       say.replaceChildren(el('span', '', text)); if (NAMES[who]) say.prepend(el('b', '', NAMES[who]));
+      pic = pose ? img(pose, `who ${side} ${act ? 'act' : ''}`) : null;
+      if (pic) { const p = pic; p.style.visibility = 'hidden'; p.addEventListener('load', () => { if (p === pic) place(); }); stage.append(p); if (p.complete) place(); if (act === 'grab' && prop) grab(p, prop); }
       born = Date.now(); VOICE[who]?.();
     };
     const next = () => { li++; if (li >= scenes[si].lines.length) { si++; li = 0; } if (si >= scenes.length) return finish(); show(); };
-    wrap.addEventListener('click', () => { if (Date.now() - born < 180) return; unlockAudio(); sfx.page(); next(); });
-    root().append(wrap); next();
+    wrap.addEventListener('click', () => { if (leaving || Date.now() - born < 180) return; if (!exit) { sfx.page(); return next(); } leaving = true; void exit().then(() => { leaving = false; if (wrap.isConnected) next(); }); });
+    addEventListener('resize', place); root().append(wrap); next();
   });
 }
 export const talk = (lines: Line[]): Promise<void> => playStory([{ lines }]);
@@ -82,13 +102,13 @@ export function tasksPopup(go: (t: Task, pick: number) => void, play: () => void
   const open = openTasks(save.tasks), spent = TASKS.filter(t => save.tasks[t.id] !== undefined).reduce((n, t) => n + t.cost, 0);
   const fill = el('i'); fill.style.transform = `scaleX(${spent / TOTAL_COST})`;
   const list = open.map(t => el('div', 'task', img(t.icon), el('span', '', t.title), button(`btn ${save.stars >= t.cost ? '' : 'plain'}`, () => {
-    if (save.stars < t.cost) { p.close(); popup('Need more stars', {}, img('i_star', 'hero'), el('p', '', `This job takes ${t.cost} ${t.cost > 1 ? 'stars' : 'star'}. Win a puzzle to earn one.`), button('btn gold', () => { document.querySelector('.veil')?.remove(); play(); }, 'Play a puzzle')); return; }
+    if (save.stars < t.cost) { p.close(); popup('Not enough stars yet', {}, img('i_star', 'hero'), el('p', '', `You need ${t.cost} ${t.cost > 1 ? 'stars' : 'star'} for this one. Win a puzzle to earn a star!`), button('btn gold', () => { document.querySelector('.veil')?.remove(); play(); }, 'Play a puzzle')); return; }
     p.close(); if (t.pick) pickPopup(t, i => go(t, i)); else go(t, 0);
   }, img('i_star'), String(t.cost))));
-  const p = popup('Farm to-do list', {}, el('div', 'bar', fill, el('b', '', `Chapter 1: ${Math.round(spent / TOTAL_COST * 100)}%`)), ...(list.length ? list : [img('lana_2', 'hero'), el('p', '', 'Every job is done! Chapter 2 is hatching. In the meantime there is a new Daily Scramble every day.')]));
+  const p = popup('Farm to-do list', {}, el('div', 'bar', fill, el('b', '', `Chapter 1: ${Math.round(spent / TOTAL_COST * 100)}%`)), ...(list.length ? list : [img('lana_2', 'hero'), el('p', '', "That's everything! Chapter 2 is on the way. Until then, there's a new Daily Scramble every day.")]));
 }
 function pickPopup(t: Task, cb: (i: number) => void): void {
-  const p = popup('Pick your favorite', {}, el('p', '', 'It stays on the farm, so choose the one that makes you smile.'), el('div', 'pick', ...t.pick!.map((o, i) => button('', () => { p.close(); cb(i); }, img(o.art), o.name))));
+  const p = popup('Pick your favorite', {}, el('p', '', "This one's staying on the farm, so pick the one you love."), el('div', 'pick', ...t.pick!.map((o, i) => button('', () => { p.close(); cb(i); }, img(o.art), o.name))));
 }
 export function giftReady(): boolean { return save.giftDay !== today(); }
 export function giftPopup(): void {
@@ -97,39 +117,54 @@ export function giftPopup(): void {
   const p = popup('Daily gift', {}, el('div', 'gift', ...cells), ready ? button('btn gold', () => {
     if (!giftReady()) return; const g = GIFTS[n]; save.giftDay = today(); save.giftCount++;
     save.coins += g.coins ?? 0; save.gold += g.gold ?? 0; if (g.lives) save.lives = MAX_LIVES;
-    (['spatula', 'mitt', 'ball'] as Booster[]).forEach(b => { save.boosters[b] += g[b] ?? 0; }); flush(); refreshPills(); sfx.win(); p.close(); toast(g.art, g.label, 'Love, the farm'); document.querySelector('[data-id=gift] .dot')?.remove();
+    (['spatula', 'mitt', 'ball'] as Booster[]).forEach(b => { save.boosters[b] += g[b] ?? 0; }); flush(); refreshPills(); sfx.win(); p.close(); toast(g.art, g.label, 'Love, everybody on the farm'); document.querySelector('[data-id=gift] .dot')?.remove();
     if (save.giftCount >= 7) achieve('gifts');
-  }, 'Open it!') : el('p', '', 'All unwrapped for today. A new one lands tomorrow. Miss a day? It waits for you.'));
+  }, 'Open it!') : el('p', '', "That's it for today! Come back tomorrow for the next one. If you miss a day, it'll wait for you."));
 }
 const CALM = 60;
 export function heartsPopup(then?: () => void): void {
   const full = save.lives >= MAX_LIVES;
-  const p = popup('Hearts', {}, img('i_heart', 'hero'), el('p', '', full ? 'You have all five hearts. Go get those chickens.' : save.lives ? `You have ${save.lives}. A new heart grows back every 20 minutes.` : 'Out of hearts! One grows back every 20 minutes.'),
-    !full && button('btn gold', () => { if (save.coins < CALM) return toast('i_coin', 'Not enough coins', 'Win puzzles or sell eggs'); save.coins -= CALM; save.lives = MAX_LIVES; flush(); refreshPills(); sfx.star(); p.close(); then?.(); }, 'Refill all', img('i_coin'), String(CALM)));
+  const p = popup('Hearts', {}, img('i_heart', 'hero'), el('p', '', full ? "You've got all five hearts. Go get 'em!" : save.lives ? `You have ${save.lives} left. A new one grows back every 20 minutes.` : "You're all out! A new one grows back every 20 minutes."),
+    !full && button('btn gold', () => { if (save.coins < CALM) return toast('i_coin', 'Not enough coins', 'Win puzzles or sell some eggs'); save.coins -= CALM; save.lives = MAX_LIVES; flush(); refreshPills(); sfx.star(); p.close(); then?.(); }, 'Refill all', img('i_coin'), String(CALM)));
 }
 export function settingsPopup(): void {
   const t = (k: 'music' | 'sfx', name: string) => { const b = button('btn', () => { save[k] = !save[k]; flush(); applyVolume(); draw(); }); const draw = () => { b.className = `btn ${save[k] ? '' : 'plain'}`; b.textContent = `${name}: ${save[k] ? 'on' : 'off'}`; }; draw(); return b; };
-  const p = popup('Settings', {}, el('div', 'row', t('music', 'Music'), t('sfx', 'Sounds')), el('p', '', 'Every sound also shows as a speech bubble, so playing on mute is fine. Your farm is saved on this phone only.'),
-    button('btn plain', () => { p.close(); const q = popup('Start over?', {}, img('piper_0', 'hero'), el('p', '', 'This erases the whole farm, every star and the memory book. It cannot be undone.'), el('div', 'row', button('btn', () => q.close(), 'Keep my farm'), button('btn red', () => { resetSave(); location.reload(); }, 'Erase it'))); }, 'Start over'));
+  const p = popup('Settings', {}, el('div', 'row', t('music', 'Music'), t('sfx', 'Sounds')), el('p', '', "You won't miss anything with the sound off, because every sound has a speech bubble too. Your farm is only saved on this phone."),
+    button('btn plain', () => { p.close(); const q = popup('Start over?', {}, img('piper_0', 'hero'), el('p', '', "This wipes out the whole farm, all your stars and the memory book. You can't get it back."), el('div', 'row', button('btn', () => q.close(), 'Keep my farm'), button('btn red', () => { resetSave(); location.reload(); }, 'Erase it'))); }, 'Start over'));
 }
 export function bookPopup(onWear: () => void): void {
   const page = el('div', 'page'), has = (n?: string) => !n || save.tasks[n] !== undefined;
   const photo = (a: string, name: string, sub: string, ok: boolean) => el('div', `photo ${ok ? '' : 'no'}`, el('div', '', img(a)), ok ? name : '???', el('small', '', sub));
   const tabs: [string, () => Kid[]][] = [
     ['Family', () => [el('h2', '', 'The whole flock'), el('div', 'scroll', el('div', 'photos',
-      photo('vanessa_2', 'Vanessa', 'Runs everything', true), photo('ryan_2', 'Ryan', 'Head of butter', true), photo('lana_1', 'Lana', 'The little chicken', true), photo('piper_0', 'Piper', 'Professional fence critic', true),
-      photo('ace_1', 'Ace', 'Ball? Ball.', has('drift')), photo('sam_3', 'Sam', 'Would never. Might.', has('cook')), photo('hen0', 'Henrietta', 'Dresses for dinner', has('coop')), photo('hen1', 'Professor Cluck', 'Has read a book', has('coop')),
-      photo('hen7', 'Hennifer', 'Always chilly', has('coop')), photo('hen6', 'Sir Crows-a-Lot', 'Not a morning person', has('barn')), photo('hen8', 'Goldie Hen', 'Star quality', has('hunt')), photo('hen2', 'Nugget', 'Do not say the name', has('hunt'))))]],
-    ['Outfits', () => [el('h2', '', 'Tap an outfit to wear it on the farm'), el('div', 'scroll', el('div', 'photos', ...OUTFITS.map(o => { const ok = has(o.need), on = save.wear[o.who] === o.id; const b = photo(o.art, o.name, ok ? (on ? 'Wearing it' : '') : o.hint!, ok); if (on) b.classList.add('on'); if (ok) { b.classList.add('block'); b.addEventListener('click', () => { save.wear[o.who] = o.id; flush(); sfx.make(); onWear(); draw(1); }); } return b; })))]],
-    ['Recipes', () => [el('h2', '', 'Family recipe box'), ...(save.recipes.length ? RECIPES.filter(r => save.recipes.includes(r.id)).map(r => el('div', 'recipe', img(r.art), el('div', '', el('h3', '', r.name), el('small', '', `From ${r.by}`), el('ol', '', ...r.steps.map(s => el('li', '', s))), el('small', '', r.note)))) : [img('i_pie', 'hero'), el('p', '', 'Nothing in the box yet. Get the cookhouse stove going to earn the first card.')])]],
-    ['Awards', () => [el('h2', '', `Awards: ${Object.keys(save.ach).length} of ${ACHIEVEMENTS.length}`), el('div', 'scroll', el('div', 'ach', ...ACHIEVEMENTS.map(a => el('div', save.ach[a.id] ? '' : 'no', img('i_star'), el('span', '', a.name, el('small', '', a.how))))))]],
-    ['The letter', () => [el('h2', '', 'Piper has my letter'), img(save.scraps ? 'i_scrap' : 'i_letter', 'hero'), el('p', '', save.scraps ? 'You found the first piece: a corner, with the seal still on it. The rest is buried somewhere on the farm.' : 'Somewhere out there is a sealed letter with your name on it. Fix up the farm and Piper might get careless.'), el('p', '', `Golden eggs found: ${save.gold}`)]],
+      photo('vanessa_2', 'Vanessa', 'Runs the place', true), photo('ryan_2', 'Ryan', 'In charge of butter', true), photo('lana_1', 'Lana', 'Just a little chicken', true), photo('piper_0', 'Piper', 'Not a fan of fences', true),
+      photo('ace_1', 'Ace', 'Ball? Ball.', has('drift')), photo('sam_3', 'Sam', 'Would never. Probably.', has('cook')), photo('hen0', 'Henrietta', 'Always overdressed', has('coop')), photo('hen1', 'Professor Cluck', 'Read a book once', has('coop')),
+      photo('hen7', 'Hennifer', 'Always cold', has('coop')), photo('hen6', 'Sir Crows-a-Lot', 'Not a morning person', has('barn')), photo('hen8', 'Goldie Hen', 'Thinks she\'s famous', has('hunt')), photo('hen2', 'Nugget', 'Doesn\'t get the joke', has('hunt'))))]],
+    ['Outfits', () => [el('h2', '', 'Tap an outfit to put it on'), el('div', 'scroll', el('div', 'photos', ...OUTFITS.map(o => { const ok = has(o.need), on = save.wear[o.who] === o.id; const b = photo(o.art, o.name, ok ? (on ? 'Wearing it' : '') : o.hint!, ok); if (on) b.classList.add('on'); if (ok) { b.classList.add('block'); b.addEventListener('click', () => { save.wear[o.who] = o.id; flush(); sfx.make(); onWear(); draw(1); }); } return b; })))]],
+    ['Recipes', () => [el('h2', '', 'Family recipe box'), ...(save.recipes.length ? RECIPES.filter(r => save.recipes.includes(r.id)).map(r => el('div', 'recipe', img(r.art), el('div', '', el('h3', '', r.name), el('small', '', `From ${r.by}`), el('ol', '', ...r.steps.map(s => el('li', '', s))), el('small', '', r.note)))) : [img('i_pie', 'hero'), el('p', '', "It's empty for now. Get the stove working and you'll have your first recipe.")])]],
+    ['Awards', () => [el('h2', '', `Awards: ${Object.keys(save.ach).length} of ${ACHIEVEMENTS.length}`), el('div', 'scroll', el('div', 'ach', ...ACHIEVEMENTS.map(a => el('div', save.ach[a.id] ? '' : 'no', img('i_star'), a.secret && !save.ach[a.id] ? el('span', '', 'Secret award', el('small', '', 'Vanessa might say something about it')) : el('span', '', a.name, el('small', '', a.how))))))]],
+    ['The letter', () => [el('h2', '', 'Piper has your letter'), img(save.scraps ? 'i_scrap' : 'i_letter', 'hero'), el('p', '', save.scraps ? "You found the first piece! It's just a corner, but the seal's still on it. The rest is buried somewhere on the farm." : "Ryan wrote you a letter, and Piper's got it. Keep fixing up the farm. She's bound to slip up sooner or later."), el('p', '', `Golden eggs found: ${save.gold}`)]],
   ];
   const btns = tabs.map(([n], i) => button('', () => draw(i), n));
   const draw = (i: number) => { btns.forEach((b, k) => b.classList.toggle('on', k === i)); page.replaceChildren(...(tabs[i][1]().filter(Boolean) as Node[])); };
   popup('', { cls: 'book' }, el('div', 'tabs', ...btns), page); draw(0);
 }
 export function sellPopup(): void {
-  if (!save.eggs) { popup('Market stall', {}, img('i_nest', 'hero'), el('p', '', 'No eggs to sell yet. The hens fill the nest by the coop while you are away.')); return; }
-  const coins = save.eggs * 4, p = popup('Market stall', {}, img('i_nest', 'hero'), el('p', '', `The neighbors will take all ${save.eggs} eggs.`), button('btn gold', () => { if (!save.eggs) return; save.eggs = 0; save.coins += coins; bump('sold'); flush(); refreshPills(); sfx.coin(); p.close(); toast('i_coin', `Sold! +${coins} coins`); }, 'Sell for', img('i_coin'), String(coins)));
+  if (!save.eggs) { popup('Market stall', {}, img('i_nest', 'hero'), el('p', '', "You don't have any eggs to sell yet. The hens fill up the nest by the coop while you're away.")); return; }
+  const coins = save.eggs * 4, p = popup('Market stall', {}, img('i_nest', 'hero'), el('p', '', `The neighbors want ${save.eggs > 1 ? `all ${save.eggs} of your eggs` : 'your egg'}!`), button('btn gold', () => { if (!save.eggs) return; save.eggs = 0; save.coins += coins; bump('sold'); flush(); refreshPills(); sfx.coin(); p.close(); toast('i_coin', `Sold! +${coins} coins`); }, 'Sell for', img('i_coin'), String(coins)));
+}
+
+// ---------- full screen ----------
+const standalone = (): boolean => matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches || (navigator as any).standalone === true;
+const iphone = (): boolean => /iPhone|iPod/.test(navigator.userAgent);
+/** Phones and tablets whose browser allows it go full screen on Play. iPhones do not allow it for web pages, in any browser. */
+export function goFull(): void {
+  if (standalone() || iphone() || !matchMedia('(pointer: coarse)').matches || document.fullscreenElement) return; const d = document.documentElement as any;
+  try { const r = (d.requestFullscreen ?? d.webkitRequestFullscreen)?.call(d, { navigationUI: 'hide' }); r?.then?.(() => (screen.orientation as any)?.lock?.('landscape')?.catch?.(() => {}))?.catch?.(() => {}); } catch { /* stays in the browser window */ }
+}
+export const needsIcon = (): boolean => iphone() && !standalone();
+export function iconPopup(): void {
+  const p = popup('Play it full screen', { cls: 'steps' }, el('p', '', "iPhone browsers won't let a web page hide their bars. Open the game from your Home Screen and they're gone."),
+    el('ol', '', el('li', '', 'Tap the Share button next to the address bar.'), el('li', '', 'Choose "Add to Home Screen".'), el('li', '', 'Open the game from its new icon.')),
+    el('p', '', 'Do this before you get too far! The Home Screen game starts its own new farm.'), button('btn gold', () => p.close(), 'Got it'));
 }
