@@ -50,6 +50,8 @@ sheet('props.webp', 3, 2, ['d_drift', 'd_fence0', 'd_fence1', 'i_pie', 'i_scrap'
 sheet('buildings.webp', 2, 2, ['coop1', 'barn1', 'cook1', 'market1'], 760)
 sheet('broken.webp', 2, 2, ['coop0', 'barn0', 'cook0', 'market0'], 760)
 sheet('decor.webp', 3, 3, ['snow_a', 'snow_b', 'snow_c', 'tree_a', 'tree_b', 'tree_c', 'arch_a', None, 'arch_c'], 420)
+sheet('shop.webp', 4, 2, ['s_bench', 's_lantern', 's_cart', 's_swing', 's_fire', 's_hay', 's_statue', 's_sign'], 420)
+sheet('shophens.webp', 2, 2, ['hen12', 'hen13', 'hen14', 'hen15'], 290)
 print('arch_b', save(Image.open(os.path.join(RAW, 'arch.webp')).convert('RGBA'), 'arch_b', h=420, w=420))
 for n, w in dict(farm=2400, barn=1900, loft=2400, title=1900, night=1700, kitchen=1700).items():
     im = Image.open(os.path.join(RAW, n + '.webp')).convert('RGB'); im.resize((w, round(im.height * w / im.width)), Image.LANCZOS).save(os.path.join(OUT, f'bg_{n}.webp'), quality=84, method=6)

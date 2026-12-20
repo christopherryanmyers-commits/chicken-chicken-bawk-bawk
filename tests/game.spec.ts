@@ -96,7 +96,7 @@ test('menu taps never leak through to the farm', async ({ page }) => {
 test('hearts grow back, gift opens once, eggs sell', async ({ page }) => {
   await start(page, { ...base(), giftDay: '2020-01-01', level: 5, lives: 2, livesAt: Date.now() - 45 * 60_000, eggs: 10, coins: 0, tasks: { drift: 0, coop: 0, cook: 0, hunt: 0, barn: 0, market: 0 } });
   await page.getByText('Open it!').tap({ timeout: 10_000 }); let s = await saved(page); expect(s.coins).toBe(50); expect(s.lives).toBe(4); await page.locator('[data-id=gift]').tap(); await expect(page.getByText('Open it!')).toHaveCount(0); await page.locator('.x').tap();
-  await page.evaluate(() => { const h = (window as any).__cc.game.scene.getScene('Hub'); h.objs.market[0].emit('pointerup'); }); await page.getByText('Sell for').tap(); s = await saved(page); expect(s.coins).toBe(90); expect(s.eggs).toBe(0);
+  await page.evaluate(() => { const h = (window as any).__cc.game.scene.getScene('Hub'); h.objs.market[0].emit('pointerup'); }); await page.locator('[data-id=sell]').tap(); s = await saved(page); expect(s.coins).toBe(90); expect(s.eggs).toBe(0);
 });
 
 test('starts in portrait, waits, then plays after turning; survives resizing mid-puzzle', async ({ page }) => {
@@ -141,6 +141,40 @@ test('farm speech bubbles never land under the counters or buttons', async ({ pa
       if (box.l < 0 || box.t < 0 || box.r > innerWidth || box.b > innerHeight) return `off screen ${JSON.stringify(box)}`; for (const e of document.querySelectorAll('.pill,.round')) { const q = e.getBoundingClientRect(); if (box.l < q.right && q.left < box.r && box.t < q.bottom && q.top < box.b) return `under ${e.getAttribute('aria-label')}`; } return 'ok';
     }, [i, cx, cy]); expect(r, `person ${i} from ${cx},${cy}`).toBe('ok');
   }
+});
+
+test('farm shop: buy a decoration, move it by touch, and find it there next time', async ({ page }) => {
+  await start(page, { ...base(), level: 5, coins: 200, tasks: { drift: 0, coop: 0 } }); await page.locator('[data-id=shop]').tap(); await page.locator('[data-buy=bench]').tap(); await page.locator('[data-id=placed]').waitFor();
+  let s = await saved(page); expect(s.coins).toBe(60); expect(s.decor).toEqual({ bench: 0 }); await page.waitForTimeout(700);
+  const at = await page.evaluate(() => { const { game, view, SLOTS } = (window as any).__cc, c = game.scene.getScene('Hub').cameras.main, U = 2100 / 900; return { x: (SLOTS[2][0] * U - c.worldView.x) * c.zoom / view.dpr, y: (SLOTS[2][1] * U - c.worldView.y) * c.zoom / view.dpr }; });
+  await page.touchscreen.tap(at.x, at.y); await page.waitForFunction(() => (window as any).__cc.save.decor.bench === 2); await page.locator('[data-id=placed]').tap(); await expect(page.locator('[data-id=play]')).toBeVisible();
+  await page.locator('[data-id=shop]').tap(); await expect(page.locator('[data-buy=bench]')).toHaveText('Move'); await page.locator('[data-buy=swing]').tap(); await expect(page.locator('.toast')).toContainText('You need 320 more coins'); s = await saved(page); expect(s.coins).toBe(60); expect(s.decor).toEqual({ bench: 2 });
+  await page.reload(); await page.locator('[data-id=start]').tap(); await page.locator('[data-id=play]').waitFor();
+  const o = await page.evaluate(() => { const { game, SLOTS } = (window as any).__cc, b = game.scene.getScene('Hub').decor.bench[0]; return [Math.round(b.x - SLOTS[2][0] * 2100 / 900), Math.round(b.y - SLOTS[2][1] * 2100 / 900)]; }); expect(o).toEqual([0, 0]);
+});
+
+test('farm shop: adopt a hen, name her, rename her', async ({ page }) => {
+  await start(page, { ...base(), level: 5, coins: 600, tasks: { drift: 0, coop: 0 } }); await page.locator('[data-id=shop]').tap(); await page.locator('[data-buy=fluffy]').tap();
+  const before = await page.evaluate(() => (window as any).__cc.game.scene.getScene('Hub').hens.length); await page.locator('.name input').fill('  Mrs   <b>Peck '); await page.locator('[data-id=named]').tap();
+  let s = await saved(page); expect(s.hens.fluffy).toBe('Mrs <b>Peck'); expect(s.coins).toBe(380); expect(await page.evaluate(() => (window as any).__cc.game.scene.getScene('Hub').hens.length)).toBe(before + 1);
+  await page.locator('[data-id=shop]').tap(); await expect(page.locator('.shop')).toContainText('Mrs <b>Peck'); await page.locator('[data-buy=fluffy]').tap(); await page.locator('.ideas button').first().tap(); await page.locator('[data-id=named]').tap();
+  s = await saved(page); expect(s.hens.fluffy).toBe('Marshmallow'); expect(s.coins).toBe(380); expect(await page.evaluate(() => (window as any).__cc.game.scene.getScene('Hub').hens.length)).toBe(before + 1);
+  await page.locator('[data-id=book]').tap(); await expect(page.locator('.photos')).toContainText('Marshmallow');
+  await page.locator('.x').tap(); await page.locator('[data-id=shop]').tap(); await page.locator('[data-buy=speckled]').tap(); await page.locator('.name input').fill('   '); await page.locator('.name .x').tap(); s = await saved(page); expect(s.hens.speckled).toBe('Pepper'); expect(s.ach.flock).toBe(1);
+});
+
+test('farm shop: golden eggs buy the statue, and the note can be read again', async ({ page }) => {
+  await start(page, { ...base(), level: 5, gold: 2, tasks: { drift: 0, coop: 0 } }); await page.locator('[data-id=shop]').tap(); await page.locator('[data-buy=statue]').tap(); await page.locator('[data-id=placed]').tap(); await expect(page.locator('.note')).toBeVisible();
+  const s = await saved(page); expect(s.gold).toBe(0); expect(s.coins).toBe(100); await page.locator('.note .x').tap(); await page.evaluate(() => { const h = (window as any).__cc.game.scene.getScene('Hub'); h.dragged = 0; h.decor.statue[0].emit('pointerup'); }); await expect(page.locator('.note')).toBeVisible();
+});
+
+test('no decoration can hide anyone, wherever she puts it', async ({ page }) => {
+  await start(page, { ...base(), level: 13, tasks: { drift: 0, coop: 0, cook: 0 } }); await page.locator('[data-id=play]').waitFor();
+  const bad = await page.evaluate(() => {
+    const { game, save, SLOTS, DECOR } = (window as any).__cc, h = game.scene.getScene('Hub'), out: string[] = []; if (SLOTS.length < DECOR.length) out.push('not enough spots');
+    for (const d of DECOR) SLOTS.forEach((_: any, i: number) => { save.decor = { [d.id]: i }; const o = h.drawDecor(d.id), b = o.getBounds(); for (const p of h.people) { const q = p.getBounds(), w = Math.min(b.right, q.right) - Math.max(b.x, q.x), t = Math.min(b.bottom, q.bottom) - Math.max(b.y, q.y); if (o.depth > p.depth && w > 0 && t > 0 && w * t > q.width * q.height * .12) out.push(`${d.id} at spot ${i} covers ${p.texture.key}`); } });
+    return out;
+  }); expect(bad).toEqual([]);
 });
 
 test('secret chicken dance: Vanessa says it, then tap Ryan', async ({ page }) => {

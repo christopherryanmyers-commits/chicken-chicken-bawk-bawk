@@ -3,6 +3,7 @@ import './style.css';
 import { save, flush, tickLives, MAX_LIVES, today, bump, resetSave, type Booster } from '../systems/save';
 import { sfx, applyVolume, unlockAudio } from '../systems/audio';
 import { ACHIEVEMENTS, GIFTS, OUTFITS, RECIPES, TASKS, TOTAL_COST, openTasks, type Task } from '../data/tasks';
+import { DECOR, NOTE, SHOP_HENS, SLOTS, type ShopHen } from '../data/shop';
 import { NAMES, type Line, type Scene } from '../data/story';
 import type { Goal } from '../match/engine';
 
@@ -139,20 +140,48 @@ export function bookPopup(onWear: () => void): void {
     ['Family', () => [el('h2', '', 'The whole flock'), el('div', 'scroll', el('div', 'photos',
       photo('vanessa_2', 'Vanessa', 'Runs the place', true), photo('ryan_2', 'Ryan', 'In charge of butter', true), photo('lana_1', 'Lana', 'Just a little chicken', true), photo('piper_0', 'Piper', 'Not a fan of fences', true),
       photo('ace_1', 'Ace', 'Ball? Ball.', has('drift')), photo('sam_3', 'Sam', 'Would never. Probably.', has('cook')), photo('hen0', 'Henrietta', 'Always overdressed', has('coop')), photo('hen1', 'Professor Cluck', 'Read a book once', has('coop')),
-      photo('hen7', 'Hennifer', 'Always cold', has('coop')), photo('hen6', 'Sir Crows-a-Lot', 'Not a morning person', has('barn')), photo('hen8', 'Goldie Hen', 'Thinks she\'s famous', has('hunt')), photo('hen2', 'Nugget', 'Doesn\'t get the joke', has('hunt'))))]],
+      photo('hen7', 'Hennifer', 'Always cold', has('coop')), photo('hen6', 'Sir Crows-a-Lot', 'Not a morning person', has('barn')), photo('hen8', 'Goldie Hen', 'Thinks she\'s famous', has('hunt')), photo('hen2', 'Nugget', 'Doesn\'t get the joke', has('hunt')), ...SHOP_HENS.filter(h => save.hens[h.id]).map(h => photo(`hen${h.a}`, save.hens[h.id], 'Named by you', true))))]],
     ['Outfits', () => [el('h2', '', 'Tap an outfit to put it on'), el('div', 'scroll', el('div', 'photos', ...OUTFITS.map(o => { const ok = has(o.need), on = save.wear[o.who] === o.id; const b = photo(o.art, o.name, ok ? (on ? 'Wearing it' : '') : o.hint!, ok); if (on) b.classList.add('on'); if (ok) { b.classList.add('block'); b.addEventListener('click', () => { save.wear[o.who] = o.id; flush(); sfx.make(); onWear(); draw(1); }); } return b; })))]],
     ['Recipes', () => [el('h2', '', 'Family recipe box'), ...(save.recipes.length ? RECIPES.filter(r => save.recipes.includes(r.id)).map(r => el('div', 'recipe', img(r.art), el('div', '', el('h3', '', r.name), el('small', '', `From ${r.by}`), el('ol', '', ...r.steps.map(s => el('li', '', s))), el('small', '', r.note)))) : [img('i_pie', 'hero'), el('p', '', "It's empty for now. Get the stove working and you'll have your first recipe.")])]],
     ['Awards', () => [el('h2', '', `Awards: ${Object.keys(save.ach).length} of ${ACHIEVEMENTS.length}`), el('div', 'scroll', el('div', 'ach', ...ACHIEVEMENTS.map(a => el('div', save.ach[a.id] ? '' : 'no', img('i_star'), a.secret && !save.ach[a.id] ? el('span', '', 'Secret award', el('small', '', 'Vanessa might say something about it')) : el('span', '', a.name, el('small', '', a.how))))))]],
-    ['The letter', () => [el('h2', '', 'Piper has your letter'), img(save.scraps ? 'i_scrap' : 'i_letter', 'hero'), el('p', '', save.scraps ? "You found the first piece! It's just a corner, but the seal's still on it. The rest is buried somewhere on the farm." : "Ryan wrote you a letter, and Piper's got it. Keep fixing up the farm. She's bound to slip up sooner or later."), el('p', '', `Golden eggs found: ${save.gold}`)]],
+    ['The letter', () => [el('h2', '', 'Piper has your letter'), img(save.scraps ? 'i_scrap' : 'i_letter', 'hero'), el('p', '', save.scraps ? "You found the first piece! It's just a corner, but the seal's still on it. The rest is buried somewhere on the farm." : "Ryan wrote you a letter, and Piper's got it. Keep fixing up the farm. She's bound to slip up sooner or later."), el('p', '', save.decor.statue === undefined ? `Golden eggs: ${save.gold}. The farm shop takes them!` : `Golden eggs: ${save.gold}`)]],
   ];
   const btns = tabs.map(([n], i) => button('', () => draw(i), n));
   const draw = (i: number) => { btns.forEach((b, k) => b.classList.toggle('on', k === i)); page.replaceChildren(...(tabs[i][1]().filter(Boolean) as Node[])); };
   popup('', { cls: 'book' }, el('div', 'tabs', ...btns), page); draw(0);
 }
-export function sellPopup(): void {
-  if (!save.eggs) { popup('Market stall', {}, img('i_nest', 'hero'), el('p', '', "You don't have any eggs to sell yet. The hens fill up the nest by the coop while you're away.")); return; }
-  const coins = save.eggs * 4, p = popup('Market stall', {}, img('i_nest', 'hero'), el('p', '', `The neighbors want ${save.eggs > 1 ? `all ${save.eggs} of your eggs` : 'your egg'}!`), button('btn gold', () => { if (!save.eggs) return; save.eggs = 0; save.coins += coins; bump('sold'); flush(); refreshPills(); sfx.coin(); p.close(); toast('i_coin', `Sold! +${coins} coins`); }, 'Sell for', img('i_coin'), String(coins)));
+/** Decorations, hens and (once the market is open) egg sales. A new decoration already has a spot, so closing the game here never loses it. */
+export function shopPopup(on: { place: (id: string) => void; hen: (id: string, fresh: boolean) => void }): void {
+  const market = save.tasks.market !== undefined, top = el('div', 'purse'), grid = el('div', 'shop'); save.seen.shop = 1; flush(); document.querySelector('[data-id=shop] .dot')?.remove();
+  const pay = (price: number, gold = false): boolean => {
+    const have = gold ? save.gold : save.coins; if (have < price) { const n = price - have; toast(gold ? 'i_gold' : 'i_coin', gold ? `You need ${n} more golden ${n > 1 ? 'eggs' : 'egg'}` : `You need ${n} more ${n > 1 ? 'coins' : 'coin'}`, gold ? 'They turn up in the story and in daily gifts' : 'Win puzzles or sell some eggs'); return false; }
+    if (gold) save.gold -= price; else save.coins -= price; return true;
+  };
+  const tile = (id: string, pic: string, name: string, price: number, gold: boolean, own: string | false, go: () => void) => { const b = button(`btn ${own ? 'plain' : 'gold'}`, go, ...(own ? [own] : [img(gold ? 'i_gold' : 'i_coin'), String(price)])); b.dataset.buy = id; b.setAttribute('aria-label', own ? `${own} ${name}` : `Buy ${name} for ${price} ${gold ? 'golden eggs' : 'coins'}`); return el('div', '', img(pic), el('span', '', name), b); };
+  const draw = () => {
+    const sell = save.eggs * 4;
+    top.replaceChildren(el('span', '', img('i_coin'), String(save.coins)), el('span', '', img('i_gold'), String(save.gold)), ...(market ? [save.eggs ? (() => { const b = button('btn', () => { if (!save.eggs) return; const c = save.eggs * 4; save.eggs = 0; save.coins += c; bump('sold'); flush(); refreshPills(); toast('i_coin', `Sold! +${c} coins`); draw(); }, `Sell ${save.eggs} ${save.eggs > 1 ? 'eggs' : 'egg'} for`, img('i_coin'), String(sell)); b.dataset.id = 'sell'; return b; })() : el('small', '', 'No eggs to sell right now')] : [el('small', '', 'Reopen the market stall to sell eggs here')]));
+    grid.replaceChildren(...DECOR.map(d => tile(d.id, d.art, d.name, d.price, !!d.gold, save.decor[d.id] !== undefined && 'Move', () => {
+      if (save.decor[d.id] === undefined) {
+        if (!pay(d.price, d.gold)) return; const used = Object.values(save.decor); save.decor[d.id] = SLOTS.findIndex((_, i) => !used.includes(i)); flush(); refreshPills(); sfx.make();
+        if (DECOR.every(q => q.gold || save.decor[q.id] !== undefined)) achieve('decor');
+      }
+      p.close(); on.place(d.id);
+    })), ...SHOP_HENS.map(h => tile(h.id, `hen${h.a}`, save.hens[h.id] ?? h.kind, h.price, false, !!save.hens[h.id] && 'Rename', () => {
+      const fresh = !save.hens[h.id]; if (fresh) { if (!pay(h.price)) return; save.hens[h.id] = h.names[0]; flush(); refreshPills(); sfx.bawk(); if (SHOP_HENS.every(q => save.hens[q.id])) achieve('flock'); }
+      p.close(); namePopup(h, () => on.hen(h.id, fresh));
+    })));
+  };
+  const p = popup('Farm shop', { cls: 'wide' }, top, el('div', 'scroll', grid)); draw();
 }
+function namePopup(h: ShopHen, done: () => void): void {
+  const input = document.createElement('input'); input.className = 'block'; input.maxLength = 18; input.autocomplete = 'off'; input.setAttribute('autocapitalize', 'words'); input.spellcheck = false; input.value = save.hens[h.id]; input.setAttribute('aria-label', "Your hen's name");
+  let over = false; const finish = () => { if (over) return; over = true; const n = input.value.replace(/\s+/g, ' ').trim(); if (n) save.hens[h.id] = n; flush(); input.blur(); scrollTo(0, 0); p.close(); done(); };
+  const ok = button('btn gold', finish, "That's the one!"); ok.dataset.id = 'named'; const form = el('form', 'row', input, ok); form.addEventListener('submit', e => { e.preventDefault(); finish(); });
+  // The card sits at the top so the phone keyboard never covers it.
+  const p = popup('What should we call her?', { cls: 'name', close: finish }, el('div', 'row', img(`hen${h.a}`), el('div', '', form, el('div', 'row ideas', ...h.names.map(n => button('', () => { input.value = n; }, n)))))); p.card.parentElement!.classList.add('high');
+}
+export function notePopup(): void { const p = popup(NOTE.title, { cls: 'note' }, ...NOTE.lines.map(l => el('p', '', l)), el('p', 'from', NOTE.from), button('btn gold', () => p.close(), 'Aww')); }
 
 // ---------- full screen ----------
 const standalone = (): boolean => matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches || (navigator as any).standalone === true;

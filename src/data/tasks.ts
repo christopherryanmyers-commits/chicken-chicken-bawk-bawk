@@ -32,6 +32,7 @@ export const ACHIEVEMENTS: { id: string; name: string; how: string; coins: numbe
   { id: 'hard', name: 'Tough Old Bird', how: 'Beat a hard puzzle', coins: 40 }, { id: 'streak', name: 'On a Roost', how: 'Win 3 puzzles in a row', coins: 40 },
   { id: 'hunt', name: 'All Eight, Feeling Great', how: 'Find all the missing chicks', coins: 40 }, { id: 'eggs', name: 'Eggs-traordinary', how: 'Collect 40 eggs', coins: 40 },
   { id: 'piper', name: 'Not Today, Piper', how: 'Catch Piper sneaking by 3 times', coins: 40 }, { id: 'gifts', name: 'Creature of Habit', how: 'Open 7 daily gifts', coins: 60 },
+  { id: 'decor', name: 'Feather Your Nest', how: 'Own all six decorations', coins: 80 }, { id: 'flock', name: 'The More the Merrier', how: 'Adopt both hens from the shop', coins: 60 },
   { id: 'dance', name: 'Just a Little Chicken', how: 'Get Vanessa and Ryan to do the chicken dance', coins: 75, secret: true },
 ];
 export interface Gift { coins?: number; spatula?: number; mitt?: number; ball?: number; lives?: boolean; gold?: number; label: string; art: string }

@@ -1,10 +1,11 @@
 import Phaser from 'phaser';
-import { achieve, bookPopup, button, clearUi, el, giftPopup, giftReady, goalImg, heartsPopup, img, pills, playStory, popup, refreshPills, root, sellPopup, setHud, settingsPopup, talk, tasksPopup, toast } from '../ui/ui';
+import { achieve, bookPopup, button, clearUi, el, giftPopup, giftReady, goalImg, heartsPopup, img, pills, playStory, popup, refreshPills, root, notePopup, setHud, shopPopup, settingsPopup, talk, tasksPopup, toast } from '../ui/ui';
 import { H, bubble, domToWorld, fitCamera, snowfall, tween, view, wait } from '../systems/view';
 import { bump, dayNumber, flush, nestEggs, once, save, tickLives, today, EGG_MS, NEST_MAX } from '../systems/save';
 import { sfx } from '../systems/audio';
 import { CHICKEN_LINE, HENS, LINES, STORY } from '../data/story';
 import { TASKS, openTasks, type Task } from '../data/tasks';
+import { DECOR, SHOP_HENS, SLOTS } from '../data/shop';
 import { LEVELS, dailyLevel } from '../data/levels';
 import type { LevelDef } from '../match/engine';
 
@@ -23,16 +24,17 @@ interface Hen { o: Phaser.GameObjects.Image; sh: Phaser.GameObjects.Image; h: ty
 
 export class Hub extends Phaser.Scene {
   private hens: Hen[] = []; private busy = false; private objs: Record<string, Phaser.GameObjects.Image[]> = {}; private taps = 0; private samOut = false;
-  private people: Phaser.GameObjects.Image[] = []; private nest: Phaser.GameObjects.Container | null = null; private vel = { x: 0, y: 0 }; private hudEls: { todo?: HTMLElement; play?: HTMLElement } = {}; private piperT = 0; private cue = 0;
+  private people: Phaser.GameObjects.Image[] = []; private nest: Phaser.GameObjects.Container | null = null; private vel = { x: 0, y: 0 }; private hudEls: { todo?: HTMLElement; play?: HTMLElement } = {}; private piperT = 0; private cue = 0; private decor: Record<string, Phaser.GameObjects.GameObject[]> = {}; private placing = false;
   constructor() { super('Hub'); }
   create(data: { won?: number }): void {
-    clearUi(); this.hens = []; this.busy = false; this.objs = {}; this.taps = 0; this.samOut = false; this.people = []; this.nest = null; this.vel = { x: 0, y: 0 }; this.cue = 0; this.piperT = 18000 + Math.random() * 20000;
+    clearUi(); this.hens = []; this.busy = false; this.objs = {}; this.taps = 0; this.samOut = false; this.people = []; this.nest = null; this.vel = { x: 0, y: 0 }; this.cue = 0; this.decor = {}; this.placing = false; this.piperT = 18000 + Math.random() * 20000;
     fitCamera(this); this.add.image(0, 0, 'bg_farm').setOrigin(0).setDisplaySize(WW, WH);
     for (const b of ['coop', 'barn', 'cook', 'market']) this.building(b);
     if (save.tasks.drift === undefined) this.prop('drift', 'd_drift');
     for (const t of TASKS) if (t.pick && save.tasks[t.id] !== undefined) this.prop(t.id, t.pick[save.tasks[t.id]].art);
     this.prop('fence', save.tasks.fence !== undefined ? 'd_fence1' : 'd_fence0');
     this.drawPeople(); this.drawNest(); HENS.slice(0, save.tasks.coop === undefined ? 3 : save.tasks.hunt === undefined ? 5 : 6).forEach((h, i) => this.hen(h, i)); if (save.tasks.hunt !== undefined) for (let i = 0; i < 3; i++) this.hen({ ...HENS[2], s: .55 }, i);
+    for (const d of DECOR) if (save.decor[d.id] !== undefined) this.drawDecor(d.id); SHOP_HENS.forEach((h, i) => { if (save.hens[h.id]) this.adopt(h.id, i); });
     this.add.rectangle(0, 0, WW, WH, 0xffd9b0, .07).setOrigin(0).setDepth(3900); snowfall(this, 0, 0, WW, WH, 110);
     this.look(435 * U, 270 * U); this.pan(); this.hud();
     const re = () => { fitCamera(this); this.look(this.cx, this.cy); }; this.game.events.on('relayout', re); this.events.once('shutdown', () => this.game.events.off('relayout', re));
@@ -53,7 +55,7 @@ export class Hub extends Phaser.Scene {
     this.input.on('pointerdown', () => { this.dragged = 0; this.vel = { x: 0, y: 0 }; });
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => { if (!p.isDown || this.busy) return; const dx = (p.x - p.prevPosition.x) / view.S, dy = (p.y - p.prevPosition.y) / view.S; this.dragged += Math.abs(dx) + Math.abs(dy); if (this.dragged > 12) { this.look(this.cx - dx, this.cy - dy); this.vel = { x: -dx, y: -dy }; } });
   }
-  private tappable(o: Phaser.GameObjects.Image, fn: (cue: number) => void): void { o.setInteractive({ useHandCursor: true }); o.on('pointerup', () => { if (this.dragged > 12 || this.busy) return; const cue = this.cue; this.cue = 0; fn(cue); }); }
+  private tappable(o: Phaser.GameObjects.Image, fn: (cue: number) => void): void { o.setInteractive({ useHandCursor: true }); o.on('pointerup', () => { if (this.dragged > 12 || this.busy || this.placing) return; const cue = this.cue; this.cue = 0; fn(cue); }); }
 
   // ---------- map pieces ----------
   private stand(key: string, sx: number, sy: number, h: number, depthY = sy): Phaser.GameObjects.Image {
@@ -64,7 +66,7 @@ export class Hub extends Phaser.Scene {
     if (done && id === 'cook') this.smoke((x + 33) * U, (y - h * .98) * U);
     this.tappable(o, () => {
       this.squish(o);
-      if (id === 'market' && done) return sellPopup();
+      if (id === 'market' && done) return this.shop();
       if (done && id === 'cook') { sfx.tap(); this.speak(o.x, o.y - o.displayHeight, pick(['Something smells amazing.', '*bubble bubble*', 'Is it pie time yet?'])); return; }
       if (done) { this.speak(o.x, o.y - o.displayHeight, id === 'coop' ? '*happy clucking*' : 'Nice barn!'); sfx.bawk(); return; }
       if (openTasks(save.tasks).some(t => t.id === id)) this.openTasks(); else this.speak(o.x, o.y - o.displayHeight, 'Not yet! Check your to-do list first.');
@@ -101,6 +103,32 @@ export class Hub extends Phaser.Scene {
     });
   }
 
+  // ---------- farm shop ----------
+  private shop(): void { if (this.busy || this.placing) return; shopPopup({ place: id => void this.place(id), hen: (id, fresh) => { if (fresh) this.adopt(id, 0, true); } }); }
+  private drawDecor(id: string): Phaser.GameObjects.Image {
+    this.decor[id]?.forEach(o => { this.tweens.killTweensOf(o); o.destroy(); }); const d = DECOR.find(q => q.id === id)!, [x, y] = SLOTS[save.decor[id]] ?? SLOTS[0], o = this.stand(d.art, x, y, d.h), all: Phaser.GameObjects.GameObject[] = [o, o.getData('sh')];
+    if (id === 'lantern' || id === 'fire') { const w = o.displayWidth, g = this.add.image(o.x + (id === 'lantern' ? w * .2 : 0), o.y - o.displayHeight * (id === 'lantern' ? .55 : .5), 'fx_glow').setTint(0xffb54a).setBlendMode('ADD').setAlpha(.3).setDepth(o.depth + 1); g.setDisplaySize(w * 1.5, w * 1.5); this.tweens.add({ targets: g, alpha: .5, duration: id === 'fire' ? 260 : 1100, yoyo: true, repeat: -1, ease: 'Sine.InOut' }); all.push(g); }
+    this.decor[id] = all; this.tappable(o, () => { this.squish(o); sfx.tap(); if (id === 'statue') return notePopup(); this.speak(o.x, o.y - o.displayHeight, pick(d.says), 2000); }); return o;
+  }
+  /** Every free spot glows. Tapping one moves the decoration there, as often as she likes, until Done. */
+  private async place(id: string): Promise<void> {
+    if (this.busy || this.placing) return; this.placing = true; this.vel = { x: 0, y: 0 }; const hud = document.querySelector<HTMLElement>('.hud'); if (hud) hud.style.display = 'none';
+    let rings: Phaser.GameObjects.GameObject[] = []; const d = DECOR.find(q => q.id === id)!;
+    const show = () => {
+      rings.forEach(r => { this.tweens.killTweensOf(r); r.destroy(); }); rings = []; const used = Object.values(save.decor);
+      SLOTS.forEach(([x, y], i) => { if (used.includes(i)) return; const r = this.add.ellipse(x * U, y * U, 120, 52, 0xffd35c, .55).setStrokeStyle(6, 0xffffff).setDepth(4600); this.tweens.add({ targets: r, scale: 1.14, duration: 620, yoyo: true, repeat: -1, ease: 'Sine.InOut' }); r.setData('slot', i);
+        r.setInteractive(new Phaser.Geom.Rectangle(-30, -50, 180, 152), Phaser.Geom.Rectangle.Contains).on('pointerup', () => { if (this.dragged > 12) return; save.decor[id] = i; flush(); this.land(this.drawDecor(id)); show(); }); rings.push(r); });
+    };
+    const o = this.objsAt(id) ?? this.drawDecor(id), bar = el('div', 'placing', el('span', '', `Tap a glowing spot to move the ${d.name}`), button('btn gold', () => { bar.remove(); rings.forEach(r => { this.tweens.killTweensOf(r); r.destroy(); }); this.placing = false; if (hud) hud.style.display = ''; if (id === 'statue' && once('note')) notePopup(); }, 'Done')); (bar.lastChild as HTMLElement).dataset.id = 'placed'; root().append(bar);
+    show(); await this.glide(o.x, o.y - o.displayHeight / 2, 500); this.land(o);
+  }
+  private objsAt(id: string): Phaser.GameObjects.Image | undefined { return this.decor[id]?.[0] as Phaser.GameObjects.Image | undefined; }
+  private land(o: Phaser.GameObjects.Image): void { if (!o.active) return; const s = DECOR.find(d => d.art === o.texture.key)!.h * U / o.height; this.tweens.killTweensOf(o); o.setData('sq', 0).setScale(s * 1.1, s * .55); sfx.make(); this.stars(o.x, o.y - o.displayHeight / 2); this.tweens.add({ targets: o, scaleX: s, scaleY: s, duration: 600, ease: 'Elastic.Out' }); }
+  private adopt(id: string, i: number, hello = false): void {
+    const h = SHOP_HENS.find(q => q.id === id)!; this.hen({ name: id, a: h.a, b: h.b, s: h.s }, i + 1); if (!hello) return;
+    const b = this.hens[this.hens.length - 1]; b.o.setPosition(this.cx, Phaser.Math.Clamp(this.cy + 40, 200 * U, 440 * U)); b.tx = b.o.x; b.ty = b.o.y; b.t = 3500; b.mode = 'idle'; this.stars(b.o.x, b.o.y - 40); sfx.bawk(); this.speak(b.o.x, b.o.y - b.size - 4, `Hi! I'm ${save.hens[id]}!`, 2600);
+  }
+
   // ---------- chickens ----------
   private hen(h: typeof HENS[0], i: number): void {
     const z = ZONES[save.tasks.coop === undefined ? 0 : i % ZONES.length], x = Phaser.Math.Between(z[0], z[2]) * U, y = Phaser.Math.Between(z[1], z[3]) * U, size = 78 * h.s;
@@ -112,7 +140,7 @@ export class Hub extends Phaser.Scene {
   private goTo(b: Hen, far = false): void { const z = pick(ZONES), near = Phaser.Math.Between(-150, 150); b.tx = far || Math.random() < .25 ? Phaser.Math.Between(z[0], z[2]) * U : Phaser.Math.Clamp(b.o.x + near, 150 * U, 700 * U); b.ty = far ? Phaser.Math.Between(z[1], z[3]) * U : Phaser.Math.Clamp(b.o.y + near * .25, 195 * U, 445 * U); }
   private poke(b: Hen): void {
     sfx.bawk(); const n = bump('taps'); if (n >= 25) achieve('taps'); this.taps++;
-    this.speak(b.o.x, b.o.y - b.size - 4, Math.random() < .25 ? pick(LINES.henFunny) : pick(LINES.hen), 1500);
+    this.speak(b.o.x, b.o.y - b.size - 4, save.hens[b.h.name] && Math.random() < .45 ? `${save.hens[b.h.name]} says bawk!` : Math.random() < .25 ? pick(LINES.henFunny) : pick(LINES.hen), 1500);
     if (b.mode !== 'flee') { b.mode = 'idle'; b.t = 1200; this.tweens.add({ targets: b.o, angle: { from: -9, to: 9 }, duration: 80, yoyo: true, repeat: 2, onComplete: () => b.o.setAngle(0) }); }
     if (this.taps >= 3 && !this.samOut) { this.taps = 0; void this.releaseSam(b); }
   }
@@ -128,7 +156,7 @@ export class Hub extends Phaser.Scene {
     const y = (Math.random() < .5 ? 132 : 320) * U, x0 = this.cx + view.W / 2 + 170, x1 = this.cx - view.W / 2 - 170, p = this.add.image(x0, y, 'piper_1').setOrigin(.5, .97).setDepth(10 + y); p.setScale(96 / p.height); let caught = false;
     bubble(this, this.cx + view.W / 4, y - 120, pick(["*yip yip!* Can't catch me!", '*howwwl!*', 'Ooh, what are we doing over here?']), 1600); sfx.bark();
     this.tweens.add({ targets: p, y: y - 30, duration: 230, yoyo: true, repeat: -1, ease: 'Sine.Out' }); this.tweens.add({ targets: p, x: x1, duration: 4600, onComplete: () => { this.tweens.killTweensOf(p); p.destroy(); } });
-    p.setInteractive(new Phaser.Geom.Rectangle(-60, -60, p.width + 120, p.height + 120), Phaser.Geom.Rectangle.Contains).on('pointerdown', () => { if (caught || this.busy) return; caught = true; save.coins += 15; flush(); refreshPills(); sfx.coin(); bubble(this, p.x, p.y - 110, 'Hey! I was stealing those! (+15 coins)', 2000); if (bump('piper') >= 3) achieve('piper'); });
+    p.setInteractive(new Phaser.Geom.Rectangle(-60, -60, p.width + 120, p.height + 120), Phaser.Geom.Rectangle.Contains).on('pointerdown', () => { if (caught || this.busy || this.placing) return; caught = true; save.coins += 15; flush(); refreshPills(); sfx.coin(); bubble(this, p.x, p.y - 110, 'Hey! I was stealing those! (+15 coins)', 2000); if (bump('piper') >= 3) achieve('piper'); });
   }
 
   // ---------- menus ----------
@@ -136,7 +164,7 @@ export class Hub extends Phaser.Scene {
     const side = (i: string, name: string, on: () => void, dot?: string) => { const b = button('round', on, img(i), dot ? el('span', 'dot', dot) : null); b.dataset.id = name; b.setAttribute('aria-label', name); return b; };
     const gear = button('round', settingsPopup); gear.dataset.id = 'settings'; gear.setAttribute('aria-label', 'Settings'); gear.innerHTML = `<svg viewBox="0 0 100 100" fill="#b3322d">${Array.from({ length: 8 }, (_, i) => `<rect x="41" y="4" width="18" height="24" rx="5" transform="rotate(${i * 45} 50 50)"/>`).join('')}<path fill-rule="evenodd" d="M50 17a33 33 0 100 66 33 33 0 000-66zm0 20a13 13 0 110 26 13 13 0 010-26z"/></svg>`;
     const todo = button('todo', () => this.openTasks()), play = button('btn gold play', () => this.startLevel()); todo.dataset.id = 'tasks'; play.dataset.id = 'play'; this.hudEls = { todo, play };
-    setHud(pills(), el('div', 'side l', side('i_book', 'book', () => bookPopup(() => this.drawPeople())), side('i_gift', 'gift', giftPopup, giftReady() ? '1' : undefined)), el('div', 'side r', gear), el('div', 'corner l', todo), el('div', 'corner r', play)); this.refreshHud();
+    setHud(pills(), el('div', 'side l', side('i_book', 'book', () => bookPopup(() => this.drawPeople())), side('i_gift', 'gift', giftPopup, giftReady() ? '1' : undefined), save.tasks.coop !== undefined && side('s_sign', 'shop', () => this.shop(), save.seen.shop ? undefined : '!')), el('div', 'side r', gear), el('div', 'corner l', todo), el('div', 'corner r', play)); this.refreshHud();
   }
   private refreshHud(): void {
     const { todo, play } = this.hudEls, open = openTasks(save.tasks), can = open.filter(t => t.cost <= save.stars).length, next = open.find(t => t.cost <= save.stars) ?? open[0];
@@ -169,9 +197,9 @@ export class Hub extends Phaser.Scene {
     const [x, y, h] = SPOT[t.id]; await this.glide(x * U, (y - h / 2) * U); await wait(this, 150);
     const old = this.objs[t.id]; sfx.build(); this.poof(x * U, (y - h * .3) * U, h * U * .6); if (old) this.tweens.add({ targets: old[0], angle: { from: -2, to: 2 }, duration: 60, yoyo: true, repeat: 5 }); await wait(this, 620); sfx.build(); this.poof(x * U, (y - h * .45) * U, h * U * .8); await wait(this, 160); old?.forEach(o => o.destroy()); delete this.objs[t.id];
     if (t.id === 'fence') this.prop('fence', 'd_fence1'); else if (t.pick) this.prop(t.id, t.pick[choice].art); else if (t.id !== 'drift') this.building(t.id);
-    const now = this.objs[t.id]?.[0]; if (now) { const s = now.scaleX; now.setScale(s * 1.1, s * .5); sfx.star(); await tween(this, { targets: now, scaleX: s, scaleY: s, duration: 700, ease: 'Elastic.Out' }); } this.stars(x * U, (y - h / 2) * U);
+    if (t.id === 'coop') this.hud(); const now = this.objs[t.id]?.[0]; if (now) { const s = now.scaleX; now.setScale(s * 1.1, s * .5); sfx.star(); await tween(this, { targets: now, scaleX: s, scaleY: s, duration: 700, ease: 'Elastic.Out' }); } this.stars(x * U, (y - h / 2) * U);
     if (t.id === 'cook') { save.recipes.push('potpie'); flush(); } if (t.id === 'coop') { save.nestAt = Date.now() - EGG_MS * 4; flush(); this.drawNest(); HENS.slice(3, 5).forEach((q, i) => this.hen(q, i + 1)); }
-    await wait(this, 500); await playStory(STORY[t.id]); this.drawPeople(); if (t.id === 'cook') toast('i_pie', 'Your first recipe!', "It's in your memory book"); if (t.id === 'barn') toast('ryancow_0', 'New outfit: Howdy Hat', 'Memory book, Outfits'); if (t.id === 'tree') toast('lanaout_2', 'New outfit: Pink Bow', 'Memory book, Outfits'); if (t.id === 'market') toast('lanaout_0', 'New outfit: Farm Boss', 'Memory book, Outfits');
+    await wait(this, 500); await playStory(STORY[t.id]); this.drawPeople(); if (t.id === 'coop') toast('s_sign', 'The farm shop is open!', 'Tap the hen sign on the left'); if (t.id === 'cook') toast('i_pie', 'Your first recipe!', "It's in your memory book"); if (t.id === 'barn') toast('ryancow_0', 'New outfit: Howdy Hat', 'Memory book, Outfits'); if (t.id === 'tree') toast('lanaout_2', 'New outfit: Pink Bow', 'Memory book, Outfits'); if (t.id === 'market') toast('lanaout_0', 'New outfit: Farm Boss', 'Memory book, Outfits');
     this.busy = false; this.refreshHud(); if (!openTasks(save.tasks).length) await this.finale();
   }
   private async finale(): Promise<void> {
@@ -185,7 +213,7 @@ export class Hub extends Phaser.Scene {
   update(time: number, dt: number): void {
     const d = Math.min(dt, 50);
     if (!this.input.activePointer.isDown && Math.abs(this.vel.x) + Math.abs(this.vel.y) > .2 && !this.busy) { this.look(this.cx + this.vel.x, this.cy + this.vel.y); const f = Math.pow(.994, d); this.vel.x *= f; this.vel.y *= f; }
-    this.piperT -= d; if (this.piperT < 0) { this.piperT = 70000 + Math.random() * 60000; if (!this.busy && !root().querySelector('.veil,.story')) this.piperRun(); }
+    this.piperT -= d; if (this.piperT < 0) { this.piperT = 70000 + Math.random() * 60000; if (!this.busy && !this.placing && !root().querySelector('.veil,.story')) this.piperRun(); }
     for (const b of this.hens) {
       b.t -= d; const dx = b.tx - b.o.x, dy = b.ty - b.o.y, dist = Math.hypot(dx, dy);
       if (b.mode === 'walk' || b.mode === 'flee') {

@@ -7,12 +7,13 @@ export interface Save {
   tasks: Record<string, number>; boosters: Record<Booster, number>;
   eggs: number; nestAt: number; gold: number; recipes: string[]; scraps: number;
   seen: Record<string, 1>; ach: Record<string, 1>; stats: Record<string, number>;
+  /** Shop: decoration id -> spot it stands on, hen id -> the name she gave it */ decor: Record<string, number>; hens: Record<string, string>;
   giftDay: string; giftCount: number; puzzleDay: string;
   wear: { ryan: string; vanessa: string; lana: string }; music: boolean; sfx: boolean;
 }
 const fresh = (): Save => ({
   v: 2, stars: 0, coins: 100, lives: MAX_LIVES, livesAt: 0, level: 1, streak: 0, tasks: {}, boosters: { spatula: 2, mitt: 2, ball: 1 },
-  eggs: 0, nestAt: Date.now() - EGG_MS * 3, gold: 0, recipes: [], scraps: 0, seen: {}, ach: {}, stats: {}, giftDay: '', giftCount: 0, puzzleDay: '',
+  eggs: 0, nestAt: Date.now() - EGG_MS * 3, gold: 0, recipes: [], scraps: 0, seen: {}, ach: {}, stats: {}, decor: {}, hens: {}, giftDay: '', giftCount: 0, puzzleDay: '',
   wear: { ryan: 'ryan', vanessa: 'vanessa', lana: 'lana' }, music: true, sfx: true,
 });
 function load(): Save {

@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { registerSW } from 'virtual:pwa-register';
 import { el, button, root, img, playStory } from './ui/ui';
+import { DECOR, SLOTS } from './data/shop';
 import { STORY, TIPS } from './data/story';
 import { measure, view } from './systems/view';
 import { unlockAudio } from './systems/audio';
@@ -37,7 +38,7 @@ function launch(): void {
       game.events.emit('relayout');
     }, 120); };
     addEventListener('resize', resize); addEventListener('orientationchange', resize);
-    if (import.meta.env.DEV || localStorage.getItem('ccbb_test')) (window as any).__cc = { game, save, flush, view, playStory, STORY, TIPS };
+    if (import.meta.env.DEV || localStorage.getItem('ccbb_test')) (window as any).__cc = { game, save, flush, view, playStory, STORY, TIPS, SLOTS, DECOR };
   };
   if (innerWidth >= innerHeight || innerWidth > 600) go();
   else { const turn = () => { if (innerWidth >= innerHeight) { removeEventListener('resize', turn); setTimeout(go, 150); } }; addEventListener('resize', turn); }
