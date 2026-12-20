@@ -38,10 +38,13 @@ test('password gate turns strangers away', async ({ page }) => {
   await page.goto('/'); await page.locator('.gate input').fill('wrong'); await page.locator('.gate .btn').tap(); await expect(page.locator('.err')).toContainText('not the coop password'); await expect(page.locator('[data-id=start]')).toHaveCount(0);
 });
 
-test('a brand new player: story, level 1 by touch, first star, first repair', async ({ page }) => {
+test('a brand new player: story, level 1 by touch, first star, first repair', async ({ page }, info) => {
+  // Same boards every run, so luck cannot fail the test. --repeat-each tries different ones.
+  await page.addInitScript(n => { let a = n; Math.random = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), a | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }, info.repeatEachIndex + 1);
   await start(page); await expect(page.locator('.say')).toContainText('quiet'); for (let i = 0; i < 4; i++) { await page.locator('.say').tap(); await page.waitForTimeout(220); } await skipStory(page);
   await expect(page.locator('.say')).toContainText('First job', { timeout: 10_000 }); await skipStory(page); await page.locator('[data-id=play]').tap(); await page.locator('[data-id=go]').tap(); await expect(page.locator('.say')).toContainText('Swap two'); await skipStory(page); await idle(page);
-  for (let i = 0; i < 20 && !(await page.locator('[data-id=home]').isVisible()); i++) { const before = await swipe(page); await page.waitForFunction(n => { const m = (window as any).__cc.game.scene.getScene('Match'); return m.e.movesLeft < n || m.over; }, before, { timeout: 5000 }); await idle(page); if (await page.evaluate(() => (window as any).__cc.game.scene.getScene('Match').over)) break; expect(await inSync(page)).toEqual([]); }
+  for (let i = 0; i < 28 && !(await page.locator('[data-id=home]').isVisible()); i++) { const before = await swipe(page); await page.waitForFunction(n => { const m = (window as any).__cc.game.scene.getScene('Match'); return m.e.movesLeft < n || m.over; }, before, { timeout: 5000 }); await idle(page); if (await page.evaluate(() => (window as any).__cc.game.scene.getScene('Match').over)) break; expect(await inSync(page)).toEqual([]); }
+  const end = await page.evaluate(() => { const e = (window as any).__cc.game.scene.getScene('Match').e; return { won: e.won, moves: e.level.moves, need: e.goalLeft(0) }; }); expect(end.won, `level 1 ended with ${JSON.stringify(end)}`).toBe(true);
   await page.locator('[data-id=home]').tap({ timeout: 40_000 }); await expect(page.locator('.say')).toContainText('You got a star', { timeout: 15_000 }); await skipStory(page);
   const s = await saved(page); expect(s.stars).toBe(1); expect(s.level).toBe(2); await page.locator('[data-id=tasks]').tap(); await page.locator('.task .btn').tap(); await expect(page.locator('.say')).toBeVisible({ timeout: 10_000 }); await skipStory(page); const t = await saved(page); expect(t.stars).toBe(0); expect(t.tasks.drift).toBe(0);
 });
