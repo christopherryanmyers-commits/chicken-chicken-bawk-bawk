@@ -1,10 +1,10 @@
 // All words live here. New chapters = new entries, no code.
 // Line: [who, pose, text, action?]. who 'narrator' shows a caption card.
 // Action 'grab': the character runs in, takes the scene's prop live, and runs off with it on the next tap.
-export type Who = 'ryan' | 'vanessa' | 'lana' | 'ace' | 'sam' | 'piper' | 'narrator';
+export type Who = 'ryan' | 'vanessa' | 'lana' | 'ace' | 'sam' | 'piper' | 'narrator' | 'gertrude' | 'mayor' | 'granny' | 'officer' | 'chef' | 'peeps' | 'rosie';
 export type Line = [Who, string, string, 'grab'?];
-export interface Scene { bg?: 'night' | 'kitchen' | 'title' | 'loft'; lines: Line[]; prop?: 'i_letter' | 'i_scrap' | 'i_pie' }
-export const NAMES: Record<Who, string> = { ryan: 'Ryan', vanessa: 'Vanessa', lana: 'Lana', ace: 'Ace', sam: 'Sam', piper: 'Piper', narrator: '' };
+export interface Scene { bg?: 'night' | 'kitchen' | 'title' | 'loft' | 'nye'; lines: Line[]; prop?: string }
+export const NAMES: Record<Who, string> = { ryan: 'Ryan', vanessa: 'Vanessa', lana: 'Lana', ace: 'Ace', sam: 'Sam', piper: 'Piper', narrator: '', gertrude: 'Gertrude', mayor: 'Mayor Cluckington', granny: 'Granny Featherbottom', officer: 'Officer Peck', chef: 'Chef Le Coq', peeps: 'The Peep Twins', rosie: 'Rosie Red' };
 
 export const STORY: Record<string, Scene[]> = {
   intro: [
@@ -90,7 +90,100 @@ export const STORY: Record<string, Scene[]> = {
   ],
 };
 
+// ---------- Chapter 2: Chicken Town comes to dinner ----------
+Object.assign(STORY, {
+  ch2: [{ lines: [
+    ['ryan', 'ryan_3', 'So. Remember that gate everybody kept asking me about?'],
+    ['vanessa', 'vanessa_0', "The one you wouldn't stop being mysterious about? Yes, I remember."],
+    ['ryan', 'ryan_2', "There's a whole field down there. And past that, the road to Chicken Town."],
+    ['lana', 'lana_1', 'Bawk?'],
+    ['vanessa', 'vanessa_3', 'Chicken Town. Of course there is a Chicken Town.'],
+    ['ryan', 'ryan_4', "And New Year's Eve is coming up. What if we threw a party for the whole town?"],
+    ['vanessa', 'vanessa_2', "A party. For an entire town. With what food? ...Okay, I'm in. Somebody get me my clipboard."] ] }],
+  gate: [{ lines: [
+    ['narrator', '', 'The gate swung open with a long, very dramatic creeeeak.'],
+    ['piper', 'piper_1', '*zoom* Thanks for holding the door!'],
+    ['vanessa', 'vanessa_3', 'She was waiting. She was literally just sitting there waiting.'] ] }],
+  road: [{ lines: [
+    ['ryan', 'ryan_4', "Road's clear! Chicken Town's right down there."],
+    ['vanessa', 'vanessa_0', "Ryan, somebody's already walking up the road."],
+    ['mayor', 'v_mayor', "Good day! Mayor Cluckington. I'm told there's a farm up here that makes a very good pot pie?"],
+    ['ryan', 'ryan_2', "Word travels fast. Give us one café and we'll feed the whole town."] ] }],
+  cafe: [{ lines: [
+    ['mayor', 'v_mayor', 'Splendid! The town has been starving for a place like this. Well. Peckish.'],
+    ['vanessa', 'vanessa_4', 'Welcome to the farm café! Seating is first come, first served, and the cook is... him.'],
+    ['ryan', 'ryan_2', 'Head chef, thank you.'],
+    ['vanessa', 'vanessa_2', "Here's the plan. Puzzles get us ingredients, the stove turns them into food, and we serve whoever's waiting at the café. Every three orders, Chicken Town owes us a star."] ] }],
+  goats: [{ lines: [
+    ['gertrude', 'goat1', '*munch munch munch*'],
+    ['ryan', 'ryan_3', 'Everybody, meet Gertrude. She came with the pen.'],
+    ['vanessa', 'vanessa_0', 'Is she eating a mitten?'],
+    ['ryan', 'ryan_0', "She's eating MY mitten."],
+    ['lana', 'lana_2', '*giggle*'],
+    ['vanessa', 'vanessa_2', 'Well, she makes milk, cheese and butter, so she can have the mitten. Tap the pen when it looks full.'] ] }],
+  mill: [{ lines: [
+    ['ryan', 'ryan_4', "Listen to her spin! That's fresh flour, people."],
+    ['lana', 'lana_3', 'Ooooh!'],
+    ['vanessa', 'vanessa_2', "And somebody's favorite pink pancakes are back on the menu."] ] }],
+  mac: [{ bg: 'kitchen', prop: 'f_mac', lines: [
+    ['ryan', 'ryan_4', 'Behold. My famous baked mac and cheese.'],
+    ['vanessa', 'vanessa_3', 'Famous for what, exactly? Crimes against noodles?'],
+    ['ryan', 'ryan_2', 'The crispy top is a feature!'],
+    ['vanessa', 'vanessa_0', "Honey, it crunches. Mac and cheese shouldn't crunch."],
+    ['ryan', 'ryan_4', 'Chicken Town is going to love it.'],
+    ['vanessa', 'vanessa_3', 'Then Chicken Town has no taste buds.'] ] }],
+  cocoa: [{ lines: [
+    ['lana', 'lana_2', 'BAWK!'],
+    ['vanessa', 'vanessa_4', "Lana's Hot Cocoa is officially open! She takes payment in hugs."],
+    ['ryan', 'ryan_2', 'And marshmallows. Mostly marshmallows.'] ] }],
+  party: [{ lines: [
+    ['vanessa', 'vanessa_3', 'Okay. Who took the party hats? And the balloons? And the... everything?'],
+    ['ace', 'ace_1', "*woof woof!* (I smell Piper. In the barn. Lots of Piper.)"],
+    ['ryan', 'ryan_0', "Of course she did. Let's go get our party back."] ] }],
+  partied: [{ lines: [
+    ['piper', 'piper_4', 'Fine. Fine! You found all of it. ...Is there gonna be cake at this party?'],
+    ['vanessa', 'vanessa_2', 'If you stop stealing things? Maybe.'],
+    ['piper', 'piper_0', "...I'll think about it."] ] }],
+  stage: [{ lines: [
+    ['ryan', 'ryan_4', 'One dance floor, built totally to code.'],
+    ['vanessa', 'vanessa_3', 'Whose code?'],
+    ['ryan', 'ryan_2', '...Mine.'],
+    ['sam', 'sam_0', '(I will be supervising from under the snack table.)'] ] }],
+  deco: [{ lines: [['lana', 'lana_1', '*waves at absolutely everything*'], ['vanessa', 'vanessa_2', 'Oh, it looks like a real party now!']] }],
+  invite: [
+    { bg: 'nye', lines: [
+      ['narrator', '', "On New Year's Eve, all of Chicken Town came up the road to the farm."],
+      ['mayor', 'v_mayor', 'Ahem! On behalf of Chicken Town, thank you for the pot pie, the cocoa, and the... crunchy noodles.'],
+      ['vanessa', 'vanessa_3', 'See? Crunchy.'],
+      ['ryan', 'ryan_2', 'He said THANK YOU.'],
+      ['peeps', 'v_peeps', 'Is it midnight yet? Is it midnight yet? Peep!'] ] },
+    { bg: 'nye', lines: [
+      ['piper', 'piper_party', 'Wait for me! I brought something! ...And I may have borrowed this hat.'],
+      ['ace', 'ace_3', '*woof!* (She came! She came INSIDE the fence on purpose!)'],
+      ['piper', 'piper_4', "Here. Happy New Year. Don't make it weird."] ] },
+    { bg: 'nye', prop: 'i_scrap', lines: [
+      ['ryan', 'ryan_0', "Another piece of the letter! Piper... thank you. Really."],
+      ['vanessa', 'vanessa_4', 'Okay, everybody! Ten, nine, eight...'],
+      ['lana', 'lana_2', 'BAWK BAWK BAWK!'],
+      ['vanessa', 'vanessa_2', '...three, two, one... Happy New Year!'],
+      ['narrator', '', 'Happy New Year from the whole flock. The rest of the letter is still out there, and the road keeps going...'] ] },
+  ],
+  fish: [{ lines: [
+    ['vanessa', 'vanessa_4', "Crab legs! Now we're talking. Ryan, you're on cracking duty."],
+    ['ryan', 'ryan_0', 'Every time I fight a crab leg, the crab leg wins.'] ] }],
+  gift_crumble: [{ lines: [['granny', 'v_granny', "You've been so sweet to an old hen. Here, dearie. My apple crumble. Don't you dare tell the Mayor."]] }],
+  gift_empanadas: [{ prop: 'f_empanadas', lines: [
+    ['narrator', '', "A package came up the road from Grandma. Inside was her empanada recipe and a note that just said: \"Make extra.\""],
+    ['vanessa', 'vanessa_4', 'Grandma knows us way too well.'] ] }],
+  gift_cake: [{ lines: [['chef', 'v_chef', 'I give you my carrot cake. In exchange, you will never tell anyone I enjoyed the macaroni. Never.']] }],
+  macjoke: [{ lines: [['vanessa', 'vanessa_3', "They're ordering the mac and cheese. On PURPOSE?"], ['ryan', 'ryan_4', 'Told you. Famous.']] }],
+});
+export const LOW_WHO = ['ace', 'sam', 'piper', 'lana', 'gertrude', 'mayor', 'granny', 'officer', 'chef', 'peeps', 'rosie'];
+
 export const TIPS: Record<string, Line[]> = {
+  rush: [['vanessa', 'vanessa_2', "Kitchen Rush! Tap ingredients into the bowl to match somebody's order. Then tap them to serve it before they get tired of waiting."], ['ryan', 'ryan_4', "Wrong ingredient? It goes in the bowl anyway. Just dump it out and start over. I do it all the time."]],
+  patrol: [['ryan', 'ryan_3', "Piper's digging holes all over the lower field to bury our stuff! Tap her when she pops up to boop her on the nose."], ['vanessa', 'vanessa_0', "Don't boop Ace or Sam, though. They're just trying to help. Badly."]],
+  spot: [['vanessa', 'vanessa_2', "Somebody's been messing with the farm. Find the five differences between the two pictures. Tap either side."], ['ace', 'ace_1', "*woof!* (Stuck? Blow the whistle. I've got a great nose.)"]],
   match3: [['ryan', 'ryan_2', "Swap two neighbors to line up three of the same thing. See the list on the left? Grab all of that before you run out of moves!"]],
   match4: [['ryan', 'ryan_4', 'Line up FOUR and you get a rooster rocket. Make a square and you get a flying chick. Tap them or swap them to set them off!'], ['vanessa', 'vanessa_2', "An L or a T makes a golden egg, and it goes boom. Get FIVE in a row for a rainbow egg. And if two power-ups end up side by side, swap them. Trust me."]],
   crate: [['vanessa', 'vanessa_3', "Ugh, who left all these crates here? Make matches right next to them to bust them open. The darker ones take two hits."]],
@@ -109,8 +202,8 @@ export const CHICKEN_LINE = 'Chicken, chicken, chicken.';
 export const LINES: Record<string, string[]> = {
   hen: ['Bawk bawk!', 'Bawk?', 'BAWK!', 'Bawk bawk bagawk!', '...bawk.', 'Buh-gawk!'],
   henFunny: ["I've seen things. Mostly corn.", "Don't count on me. I haven't even hatched a plan.", 'Egg-scuse you!', 'Do I look like a nugget to you?', "I crossed the road once. It wasn't worth it."],
-  ryan: ["She's just a little chicken!", 'Who wants pot pie?', "Recipe? I just kinda go for it.", "The secret's butter. It's always butter.", "I'm not lost! I'm farming."],
-  vanessa: ["She's just a little chicken!", CHICKEN_LINE, "If it's on the clipboard, it's happening.", "Who left the gate open? Never mind, I know who.", 'One more level and then bed. I mean it this time.', "I run this farm. I'm also in charge of snacks."],
+  ryan: ["She's just a little chicken!", 'The crispy top is a FEATURE.', 'Who wants pot pie?', "Recipe? I just kinda go for it.", "The secret's butter. It's always butter.", "I'm not lost! I'm farming."],
+  vanessa: ["She's just a little chicken!", CHICKEN_LINE, "If it's on the clipboard, it's happening.", "Who left the gate open? Never mind, I know who.", 'One more level and then bed. I mean it this time.', "If one more chicken orders that mac and cheese, I'm moving to Chicken Town.", "I run this farm. I'm also in charge of snacks."],
   lana: ['Bawk! *giggle*', 'Ba ba ba!', '*waves*', 'Bawk bawk bawk!'],
   ace: ['*woof!* (Ball?)', '*pant pant* (Ball.)', "*woof* (You're my favorite. So is everybody else.)"],
   sam: ['*boof*', "*sniff* (Chicken. Two o'clock.)", "(I'm being SO good right now.)"],
@@ -122,3 +215,5 @@ export const HENS: { name: string; a: number; b: number; s: number }[] = [
   { name: 'Henrietta', a: 0, b: 3, s: 1 }, { name: 'Professor Cluck', a: 1, b: 4, s: 1 }, { name: 'Nugget', a: 2, b: 5, s: .68 },
   { name: 'Hennifer', a: 7, b: 10, s: 1 }, { name: 'Sir Crows-a-Lot', a: 6, b: 9, s: 1.12 }, { name: 'Goldie Hen', a: 8, b: 11, s: 1 },
 ];
+export const GOAT = ['*munch munch*', '*BLEHHH*', '(That was a mitten. Was.)', '*chews thoughtfully*', '*stares directly into your soul*'];
+export const OPEN_GATE = ['The road to Chicken Town!', '*creeeak* It stays open now.', "Somebody's always walking up the road."];

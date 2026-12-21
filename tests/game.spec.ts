@@ -84,7 +84,7 @@ test('the whole chapter can be finished with exactly 12 stars', async ({ page })
     }
     await page.waitForTimeout(150);
   }
-  await page.locator('.story').waitFor({ timeout: 15_000 }); await skipStory(page); await expect(page.locator('.card')).toContainText('Chapter 1 complete'); const s = await saved(page); expect(s.stars).toBe(0); expect(s.scraps).toBe(1); expect(s.recipes).toEqual(['potpie']); await page.getByText('Hooray').tap(); await expect(page.locator('[data-id=play]')).toContainText('Daily Scramble');
+  await page.locator('.story').waitFor({ timeout: 15_000 }); await skipStory(page); await expect(page.locator('.card')).toContainText('Chapter 1 complete'); const s = await saved(page); expect(s.stars).toBe(0); expect(s.scraps).toBe(1); expect(s.recipes).toEqual(['potpie']); await page.getByText('On to Chapter 2').tap(); await skipStory(page); await expect(page.locator('[data-id=play]')).toContainText('Level 13'); await expect(page.locator('[data-id=tasks]')).toContainText('Open the gate');
 });
 
 test('menu taps never leak through to the farm', async ({ page }) => {
@@ -226,3 +226,67 @@ test.describe('offline', () => { test.use({ serviceWorkers: 'allow' });
     await page.addInitScript(h => localStorage.setItem('ccbb_ok', h), HASH); await page.goto('/'); await page.evaluate(() => navigator.serviceWorker.ready); await page.waitForFunction(async () => { const k = await caches.keys(); if (!k.length) return false; return (await (await caches.open(k[0])).keys()).length > 100; }); await context.setOffline(true); await page.reload(); await expect(page.locator('[data-id=start]')).toBeVisible({ timeout: 20_000 }); await page.locator('[data-id=start]').tap(); await expect(page.locator('.say')).toBeVisible();
     errors = errors.filter(e => !/ERR_INTERNET_DISCONNECTED/.test(e));
   }); });
+
+// ---------- Chapter 2 ----------
+const CH1 = Object.fromEntries(['drift', 'coop', 'snow', 'cook', 'hunt', 'barn', 'tree', 'market', 'fence', 'arch', 'finale'].map(k => [k, 0]));
+const ch2 = (extra: Record<string, any> = {}) => ({ ...base(), seen: { ...seen, ch2: 1, shop: 1 }, tasks: { ...CH1, ...extra.tasks }, level: 13, stars: 0, coins: 500, recipes: ['potpie'], ...extra, ...(extra.tasks ? { tasks: { ...CH1, ...extra.tasks } } : {}) });
+
+test('a farm that finished Chapter 1 before the update gets the Chapter 2 story and the gate job', async ({ page }) => {
+  await start(page, { ...base(), tasks: CH1, level: 13, stars: 2, recipes: ['potpie'], scraps: 1 }); await skipStory(page);
+  await expect(page.locator('[data-id=tasks]')).toContainText('Open the gate'); await page.locator('[data-id=tasks]').tap(); await expect(page.locator('.bar')).toContainText('Chapter 2: 0%');
+  await page.locator('.task .btn').first().tap(); await skipStory(page); await expect.poll(async () => (await saved(page)).tasks.gate).toBe(0); await expect(page.locator('[data-id=tasks]')).toContainText('Clear the road');
+});
+test('Chapter 2 waits for Chapter 1: the button stays on the Daily Scramble until the finale', async ({ page }) => {
+  const t = { ...CH1 }; delete t.finale; delete t.arch; await start(page, { ...base(), tasks: t, level: 13, stars: 0 });
+  await expect(page.locator('[data-id=play]')).toContainText('Daily Scramble'); await page.locator('[data-id=tasks]').tap(); await expect(page.locator('.card')).not.toContainText('Open the gate');
+});
+test('café: cook from the pantry, serve the line, every third order is a star', async ({ page }) => {
+  await start(page, ch2({ tasks: { gate: 0, road: 0, cafe: 0 }, recipes: ['potpie', 'cornbread'], pantry: { carrot: 20, corn: 30, flour: 9, butter: 9, egg: 9, milk: 9 }, orders: [{ who: 'mayor', dishes: ['potpie'] }, { who: 'granny', dishes: ['cornbread'] }, { who: 'rosie', dishes: ['potpie'] }], specialDay: day() }));
+  await page.locator('[data-id=cafe]').tap(); await expect(page.locator('.order')).toHaveCount(3); await expect(page.locator('[data-serve="0"]')).toContainText('Not ready');
+  await page.locator('[data-id=kitchen]').last().tap(); await page.locator('[data-cook=potpie]').tap(); await page.locator('[data-cook=potpie]').tap(); await page.locator('[data-cook=cornbread]').tap(); await page.locator('.veil .x').tap();
+  for (let i = 0; i < 3; i++) { await page.locator('[data-id=cafe]').tap(); await page.locator('[data-serve="0"]').tap(); await page.waitForTimeout(300); }
+  const s = await saved(page); expect(s.served).toBe(3); expect(s.stars).toBe(1); expect(s.coins).toBe(500 + 70 + 50 + 70); expect(s.dishes).toEqual({ potpie: 0, cornbread: 0 });
+});
+test('a won match-3 puzzle gathers ingredients once the café is open', async ({ page }) => {
+  await start(page, ch2({ tasks: { gate: 0, road: 0, cafe: 0 } })); await enter(page);
+  await page.evaluate(() => { const m = (window as any).__cc.game.scene.getScene('Match'); m.e.cleared = [14, 7, 0, 30]; m.e.progress = m.e.level.goals.map((g: any) => g.n); m.win(); });
+  await page.locator('[data-id=home]').waitFor(); const s = await saved(page); expect(s.pantry).toMatchObject({ egg: 2, corn: 1, carrot: 5 }); expect(s.level).toBe(14);
+});
+test('Kitchen Rush: fill five orders and win a star and groceries', async ({ page }) => {
+  await start(page, ch2({ tasks: { gate: 0, road: 0, cafe: 0 }, level: 14 })); await page.locator('[data-id=play]').tap(); await expect(page.locator('.card')).toContainText('Kitchen Rush'); await page.locator('[data-id=go]').tap(); await skipStory(page); await page.waitForFunction(() => !(window as any).__cc.game.scene.getScene('Rush').over);
+  for (let i = 0; i < 5; i++) { const c = page.locator('.folk').first(), want = (await c.getAttribute('data-want'))!.split(' '); for (const w of want) await page.locator(`[data-ing=${w}]`).tap(); await c.tap(); }
+  await page.locator('[data-id=home]').waitFor(); const s = await saved(page); expect(s.level).toBe(15); expect(s.stars).toBe(1); expect(s.pantry).toMatchObject({ milk: 2, flour: 2, butter: 1 });
+});
+test('Piper Patrol: running out of time costs a heart and offers another go', async ({ page }) => {
+  await start(page, ch2({ tasks: { gate: 0, road: 0, cafe: 0 }, level: 16, lives: 5 })); await page.locator('[data-id=play]').tap(); await page.locator('[data-id=go]').tap(); await skipStory(page);
+  await page.evaluate(() => { (window as any).__cc.game.scene.getScene('Patrol').left = 50; }); await page.locator('[data-id=again]').waitFor(); expect((await saved(page)).lives).toBe(4);
+  await page.locator('[data-id=again]').tap(); await expect(page.locator('.minibar')).toContainText('0 / 12');
+});
+test('Spot the Difference: every difference can be tapped on either side', async ({ page }) => {
+  await start(page, ch2({ tasks: { gate: 0, road: 0, cafe: 0 }, level: 18, seen: { ...seen, ch2: 1, tip_spot: 1 } })); await page.locator('[data-id=play]').tap(); await page.locator('[data-id=go]').tap();
+  await page.waitForFunction(() => !(window as any).__cc.game.scene.getScene('Spot').over);
+  const pts = await page.evaluate(() => { const s = (window as any).__cc.game.scene.getScene('Spot'), c = s.cameras.main, v = (window as any).__cc.view; return s.left2.map((d: any, i: number) => { const a = d.a[i % 2]; return { x: (a.x - c.worldView.x) * c.zoom / v.dpr, y: (a.y - c.worldView.y) * c.zoom / v.dpr }; }); });
+  expect(pts.length).toBe(5); for (const p of pts) await page.mouse.click(p.x, p.y);
+  await page.locator('[data-id=home]').waitFor(); expect((await saved(page)).level).toBe(19);
+});
+test('the party hunt charges its star only once everything is found', async ({ page }) => {
+  await start(page, ch2({ tasks: { gate: 0, road: 0, cafe: 0, goats: 0, mill: 0, mac: 0, cocoa: 0 }, stars: 1 })); await page.locator('[data-id=tasks]').tap(); await page.locator('.task .btn').first().tap(); await skipStory(page);
+  await expect(page.locator('.banner')).toContainText('party things'); expect((await saved(page)).stars).toBe(1);
+  await page.evaluate(async () => { const h = (window as any).__cc.game.scene.getScene('Hunt'), tray = document.querySelector('.tray') as HTMLElement; for (const i of [...h.left.keys()]) h.find(i, tray); });
+  await skipStory(page); await expect(page.locator('.card')).toContainText("party's back on"); const s = await saved(page); expect(s.stars).toBe(0); expect(s.tasks.party).toBe(0);
+});
+test('the lower field: buildings, the line of customers, the goat and the mill all show up', async ({ page }) => {
+  await start(page, ch2({ tasks: { gate: 0, road: 0, cafe: 0, goats: 0, mill: 0 }, recipes: ['potpie', 'cornbread'], dairyAt: Date.now() - 18 * 60000 * 3, millAt: Date.now() - 15 * 60000 * 2 }));
+  await page.waitForFunction(() => (window as any).__cc.game.scene.getScene('Hub')?.customers?.length > 0);
+  const n = await page.evaluate(() => { const h = (window as any).__cc.game.scene.getScene('Hub'); return { cust: h.customers.length, goat: !!h.goat, badges: Object.keys(h.badges).sort() }; });
+  expect(n.cust).toBe(12); expect(n.goat).toBe(true); expect(n.badges).toEqual(['goats', 'mill']);
+  await page.evaluate(() => { const h = (window as any).__cc.game.scene.getScene('Hub'); h.collect('dairy', h.objs.goats[0]); h.collect('mill', h.objs.mill[0]); });
+  expect((await saved(page)).pantry).toMatchObject({ milk: 3, cheese: 2, butter: 1, flour: 2 });
+});
+test('New Year finale: the second letter piece and matching party outfits', async ({ page }) => {
+  const t = Object.fromEntries(['gate', 'road', 'cafe', 'goats', 'mill', 'mac', 'cocoa', 'party', 'stage', 'deco'].map(k => [k, 0])); await start(page, ch2({ tasks: t, stars: 2, scraps: 1 }));
+  await page.locator('[data-id=tasks]').tap(); await page.locator('.task .btn').first().tap(); await skipStory(page);
+  await expect(page.locator('.card')).toContainText('Chapter 2 complete'); const s = await saved(page); expect(s.scraps).toBe(2); expect(s.tasks.finale2).toBe(0);
+  await page.locator('.card .btn').tap(); await page.locator('[data-id=book]').tap(); await page.getByRole('button', { name: 'Outfits' }).tap(); await page.locator('.photo', { hasText: 'Party Sparkles' }).first().tap(); await page.locator('.photo', { hasText: 'Party Sparkles' }).last().tap();
+  await expect(page.locator('.toast', { hasText: 'Twinning' })).toBeVisible();
+});

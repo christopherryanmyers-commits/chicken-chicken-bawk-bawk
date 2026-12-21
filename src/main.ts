@@ -11,6 +11,7 @@ import { Hub } from './scenes/hub';
 import { Match } from './scenes/match';
 import { Hunt } from './scenes/hunt';
 import { Dance } from './scenes/dance';
+import { Rush, Patrol, Spot } from './scenes/minis';
 
 // Light deterrent only. The hash is public; nothing private ships with the game.
 const PW_HASH = 'aa99a404b865b8dfbeed83b7ff711c2db3a042ff1ad729d5d5810d8e1f36a1a9', OK_KEY = 'ccbb_ok';
@@ -27,7 +28,7 @@ function launch(): void {
     const game = new Phaser.Game({
       type: Phaser.AUTO, parent: 'game', backgroundColor: '#27364f', width: Math.round(innerWidth * view.dpr), height: Math.round(innerHeight * view.dpr),
       scale: { mode: Phaser.Scale.NONE, zoom: 1 / view.dpr }, audio: { noAudio: true }, banner: false, render: { antialias: true, powerPreference: 'high-performance' }, input: { activePointers: 1, windowEvents: false },
-      scene: [Boot, Title, Hub, Match, Hunt, Dance],
+      scene: [Boot, Title, Hub, Match, Hunt, Dance, Rush, Patrol, Spot],
     });
     let t = 0;
     const resize = () => { clearTimeout(t); t = window.setTimeout(() => {

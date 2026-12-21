@@ -17,6 +17,8 @@ export interface LevelDef {
   /** One string per row. '.' tile, ' ' hole, 's'/'S' snow x1/x2, 'c'/'C' crate 1/2 hp, 'k'/'K' caged chick 1/2 hp, 'i' iced tile, 'x' iced tile on snow */
   map: string[];
   hard?: boolean; intro?: string;
+  /** Chapter 2 mixes in other kinds of puzzle. n = how many to serve/boop/find, time in seconds, set = which scene. */
+  mini?: { kind: 'rush' | 'patrol' | 'spot'; n: number; time: number; set?: number; gift: Record<string, number> }; ch?: 2;
 }
 
 export interface Effect { type: 'rocketH' | 'rocketV' | 'bomb' | 'rainbow' | 'fly'; r: number; c: number; to?: Pos; targets?: Pos[]; radius?: number; delay: number }
@@ -42,6 +44,8 @@ export class Engine {
   readonly rows: number; readonly cols: number;
   grid: Cell[][]; movesLeft: number; score = 0;
   progress: number[];
+  /** Tiles cleared of each color, for the pantry. */
+  cleared: number[] = [];
   private nextId = 1;
   private rng: Rng;
   readonly level: LevelDef;
@@ -337,7 +341,7 @@ export class Engine {
       if (t?.special && !firing.has(t.id)) { done.delete(K(p)); enqueue(p, this.commonColor(), delay); return; }
       if (t && t.ice > 0) { t.ice--; phase.hits.push({ ...p, kind: 'ice', left: t.ice, delay }); return; }
       if (t) {
-        phase.removed.push({ id: t.id, ...p, color: t.color, special: t.special, delay, into });
+        phase.removed.push({ id: t.id, ...p, color: t.color, special: t.special, delay, into }); this.cleared[t.color] = (this.cleared[t.color] ?? 0) + 1;
         if (!t.special) this.credit('color', t.color);
         cell.tile = null; this.score += 10 * combo;
       }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Engine, seeded, type LevelDef, type Phase, type Pos, type Special } from '../src/match/engine';
-import { LEVELS, dailyLevel } from '../src/data/levels';
+import { MATCH as LEVELS, dailyLevel } from '../src/data/levels';
 
 const blank = (map: string[], over: Partial<LevelDef> = {}): LevelDef => ({ id: 99, moves: 50, colors: 5, goals: [{ kind: 'color', color: 0, n: 9999 }], map, ...over });
 /** Paint an exact board. Digits are colours. */

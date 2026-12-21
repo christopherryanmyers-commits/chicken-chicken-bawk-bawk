@@ -1,6 +1,5 @@
 // The farm's to-do list. Each star earned in a puzzle buys a step here.
-export type Spot = 'drift' | 'coop' | 'snow' | 'cook' | 'barn' | 'tree' | 'market' | 'fence' | 'arch';
-export interface Task { id: string; title: string; cost: number; icon: string; needs: string[]; pick?: { art: string; name: string }[]; scene?: 'Hunt' }
+export interface Task { id: string; title: string; cost: number; icon: string; needs: string[]; pick?: { art: string; name: string }[]; scene?: 'Hunt'; ch?: 2 }
 export const TASKS: Task[] = [
   { id: 'drift', title: 'Dig out the path to the coop', cost: 1, icon: 'd_drift', needs: [] },
   { id: 'coop', title: 'Rebuild the chicken coop', cost: 1, icon: 'coop1', needs: ['drift'] },
@@ -12,20 +11,43 @@ export const TASKS: Task[] = [
   { id: 'market', title: 'Reopen the market stall', cost: 2, icon: 'market1', needs: ['barn'] },
   { id: 'fence', title: 'Fix the fence Piper broke', cost: 1, icon: 'd_gate1', needs: ['market'] },
   { id: 'arch', title: 'Put up a welcome arch', cost: 1, icon: 'arch_a', needs: ['fence', 'tree', 'snow'], pick: [{ art: 'arch_a', name: 'Pine & Bows' }, { art: 'arch_b', name: 'Lucky Horseshoes' }, { art: 'arch_c', name: 'Sunflowers' }] },
+  // Chapter 2: Chicken Town comes to dinner. Every job here waits for the Chapter 1 finale.
+  { ch: 2, id: 'gate', title: 'Open the gate', cost: 1, icon: 'd_gate1', needs: ['finale'] },
+  { ch: 2, id: 'road', title: 'Clear the road to Chicken Town', cost: 1, icon: 'd_drift', needs: ['gate'] },
+  { ch: 2, id: 'cafe', title: 'Build the farm café', cost: 2, icon: 'cafe1', needs: ['road'] },
+  { ch: 2, id: 'goats', title: 'Fix up the goat pen', cost: 1, icon: 'goats1', needs: ['cafe'] },
+  { ch: 2, id: 'mill', title: 'Fix the old windmill', cost: 2, icon: 'mill1', needs: ['goats'] },
+  { ch: 2, id: 'mac', title: 'Let Ryan make his "famous" mac and cheese', cost: 1, icon: 'f_mac', needs: ['mill'] },
+  { ch: 2, id: 'cocoa', title: 'Build Lana a cocoa stand', cost: 1, icon: 'k_cocoa_a', needs: ['goats'], pick: [{ art: 'k_cocoa_a', name: 'Candy Stripes' }, { art: 'k_cocoa_b', name: 'Cocoa Sleigh' }, { art: 'k_cocoa_c', name: 'Igloo Café' }] },
+  { ch: 2, id: 'party', title: 'Find the party supplies Piper hid', cost: 1, icon: 'q_hat', needs: ['mac'], scene: 'Hunt' },
+  { ch: 2, id: 'stage', title: 'Build the dance floor', cost: 2, icon: 'stage1', needs: ['party'] },
+  { ch: 2, id: 'deco', title: 'Decorate for the party', cost: 1, icon: 'q_balloons', needs: ['stage', 'cocoa'], pick: [{ art: 'q_balloons', name: 'Balloons' }, { art: 'q_disco', name: 'Disco Ball' }, { art: 'q_rocket', name: 'Fireworks' }] },
+  { ch: 2, id: 'invite', title: 'Invite all of Chicken Town', cost: 2, icon: 'q_invites', needs: ['deco'] },
 ];
-export const TOTAL_COST = TASKS.reduce((n, t) => n + t.cost, 0);
+export const chapter = (done: Record<string, number>): 1 | 2 => (done.finale === undefined ? 1 : 2);
+export const chapterTasks = (ch: number): Task[] => TASKS.filter(t => (t.ch ?? 1) === ch);
+export const TOTAL_COST = chapterTasks(1).reduce((n, t) => n + t.cost, 0);
+export const chapterCost = (ch: number): number => chapterTasks(ch).reduce((n, t) => n + t.cost, 0);
 export const openTasks = (done: Record<string, number>): Task[] => TASKS.filter(t => done[t.id] === undefined && t.needs.every(n => done[n] !== undefined));
 
-export interface Recipe { id: string; name: string; art: string; by: string; note: string; steps: string[] }
-/** Starter card. Swap in her real favourites by editing this list. */
-export const RECIPES: Recipe[] = [{ id: 'potpie', name: "Ryan's Chicken Pot Pie", art: 'i_pie', by: 'Ryan (Vanessa approved)', note: "Don't worry, nobody you know is in this. The chicken's from the store.",
-  steps: ['Melt some butter. No, more than that.', "Stir in flour, broth and cream until it's thick and cozy.", 'Toss in chicken, carrots, peas and corn.', "Put the crust on, cut a little hen in the top for luck, and bake until it's golden."] }];
+export { RECIPES, type Recipe } from './cafe';
 
-export const OUTFITS: { who: 'ryan' | 'vanessa' | 'lana'; id: string; art: string; name: string; need?: string; hint?: string }[] = [
-  { who: 'lana', id: 'lana', art: 'lana_0', name: 'Little Chicken' }, { who: 'lana', id: 'farmer', art: 'lanaout_0', name: 'Farm Boss', need: 'market', hint: 'Reopen the market' }, { who: 'lana', id: 'pink', art: 'lanaout_2', name: 'Pink Bow', need: 'tree', hint: 'Decorate the tree' },
-  { who: 'vanessa', id: 'vanessa', art: 'vanessa_0', name: 'Overalls' }, { who: 'vanessa', id: 'vanchick', art: 'vanchick_2', name: 'Big Chicken', need: 'hunt', hint: 'Find the missing chicks' },
+/** set: outfits that match. Mom and daughter in the same set earn the Twinning award. */
+export const OUTFITS: { who: 'ryan' | 'vanessa' | 'lana'; id: string; art: string; name: string; need?: string; hint?: string; set?: string }[] = [
+  { who: 'lana', id: 'lana', art: 'lana_0', name: 'Little Chicken', set: 'chicken' }, { who: 'lana', id: 'farmer', art: 'lanaout_0', name: 'Farm Boss', need: 'market', hint: 'Reopen the market' }, { who: 'lana', id: 'pink', art: 'lanaout_2', name: 'Pink Bow', need: 'tree', hint: 'Decorate the tree' },
+  { who: 'lana', id: 'lapron', art: 'lapron_0', name: 'Little Cook', need: 'cafe', hint: 'Build the café', set: 'apron' }, { who: 'lana', id: 'lpjs', art: 'lpjs_0', name: 'Cozy Jammies', need: 'cocoa', hint: 'Build the cocoa stand', set: 'pjs' }, { who: 'lana', id: 'lsparkle', art: 'lsparkle_0', name: 'Party Sparkles', need: 'invite', hint: "Throw the New Year's party", set: 'sparkle' },
+  { who: 'vanessa', id: 'vanessa', art: 'vanessa_0', name: 'Overalls' }, { who: 'vanessa', id: 'vanchick', art: 'vanchick_2', name: 'Big Chicken', need: 'hunt', hint: 'Find the missing chicks', set: 'chicken' },
+  { who: 'vanessa', id: 'vapron', art: 'vapron_0', name: 'Head Cook', need: 'cafe', hint: 'Build the café', set: 'apron' }, { who: 'vanessa', id: 'vpjs', art: 'vpjs_0', name: 'Cozy Jammies', need: 'cocoa', hint: 'Build the cocoa stand', set: 'pjs' }, { who: 'vanessa', id: 'vsparkle', art: 'vsparkle_0', name: 'Party Sparkles', need: 'invite', hint: "Throw the New Year's party", set: 'sparkle' },
   { who: 'ryan', id: 'ryan', art: 'ryan_0', name: 'Backwards Cap' }, { who: 'ryan', id: 'ryancow', art: 'ryancow_0', name: 'Howdy Hat', need: 'barn', hint: 'Patch up the barn' },
+  { who: 'ryan', id: 'rcook', art: 'rcook_0', name: '"Famous" Chef', need: 'mac', hint: 'Let Ryan cook', set: 'apron' }, { who: 'ryan', id: 'rbow', art: 'rbow_0', name: 'Party Bow Tie', need: 'invite', hint: "Throw the New Year's party" },
 ];
+/** Farm pose for whatever someone is wearing: [standing, cheering]. */
+export const WEAR_ART: Record<string, [string, string]> = {
+  ryan: ['ryan_0', 'ryan_4'], ryancow: ['ryancow_0', 'ryancow_4'], rcook: ['rcook_0', 'rcook_1'], rbow: ['rbow_0', 'rbow_1'],
+  vanessa: ['vanessa_3', 'vanessa_4'], vanchick: ['vanchick_2', 'vanchick_4'], vapron: ['vapron_0', 'vpjs_1'], vpjs: ['vpjs_0', 'vpjs_1'], vsparkle: ['vsparkle_0', 'vpjs_1'],
+  lana: ['lana_0', 'lana_2'], farmer: ['lanaout_0', 'lanaout_1'], pink: ['lanaout_2', 'lanaout_1'], lapron: ['lapron_0', 'lapron_1'], lpjs: ['lpjs_0', 'lpjs_1'], lsparkle: ['lsparkle_0', 'lsparkle_1'],
+};
+export const twinning = (w: { vanessa: string; lana: string }): boolean => { const a = OUTFITS.find(o => o.id === w.vanessa)?.set; return !!a && a === OUTFITS.find(o => o.id === w.lana)?.set; };
 export const ACHIEVEMENTS: { id: string; name: string; how: string; coins: number; secret?: boolean }[] = [
   { id: 'first', name: 'Spring Chicken', how: 'Win your first puzzle', coins: 20 }, { id: 'taps', name: 'Certified Chicken Botherer', how: 'Tap chickens 25 times', coins: 30 },
   { id: 'sam', name: 'Release the Hound', how: 'Get Sam to chase the chickens', coins: 20 }, { id: 'rainbow', name: 'Somewhere Over the Coop', how: 'Make a rainbow egg', coins: 30 },
@@ -33,6 +55,9 @@ export const ACHIEVEMENTS: { id: string; name: string; how: string; coins: numbe
   { id: 'hunt', name: 'All Eight, Feeling Great', how: 'Find all the missing chicks', coins: 40 }, { id: 'eggs', name: 'Eggs-traordinary', how: 'Collect 40 eggs', coins: 40 },
   { id: 'piper', name: 'Not Today, Piper', how: 'Catch Piper sneaking by 3 times', coins: 40 }, { id: 'gifts', name: 'Creature of Habit', how: 'Open 7 daily gifts', coins: 60 },
   { id: 'decor', name: 'Feather Your Nest', how: 'Own all six decorations', coins: 80 }, { id: 'flock', name: 'The More the Merrier', how: 'Adopt both hens from the shop', coins: 60 },
+  { id: 'chef', name: 'Short Order Cook', how: 'Serve 10 orders to Chicken Town', coins: 80 }, { id: 'pantry', name: 'Stocked Up', how: 'Cook every recipe at least once', coins: 100 },
+  { id: 'twins', name: 'Twinning!', how: 'Dress Vanessa and Lana in matching outfits', coins: 60 }, { id: 'patrol', name: 'Boop Boop', how: 'Boop Piper 50 times', coins: 50 },
+  { id: 'mac', name: 'Agree to Disagree', how: 'Serve 5 of Ryan\'s mac and cheese', coins: 60, secret: true }, { id: 'parade', name: 'Mother Hen', how: 'Lead a chicken parade', coins: 50, secret: true },
   { id: 'dance', name: 'Just a Little Chicken', how: 'Get Vanessa and Ryan to do the chicken dance', coins: 75, secret: true },
 ];
 export interface Gift { coins?: number; spatula?: number; mitt?: number; ball?: number; lives?: boolean; gold?: number; label: string; art: string }

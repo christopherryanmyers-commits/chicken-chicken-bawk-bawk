@@ -2,9 +2,10 @@
 import './style.css';
 import { save, flush, tickLives, MAX_LIVES, today, bump, resetSave, type Booster } from '../systems/save';
 import { sfx, applyVolume, unlockAudio } from '../systems/audio';
-import { ACHIEVEMENTS, GIFTS, OUTFITS, RECIPES, TASKS, TOTAL_COST, openTasks, type Task } from '../data/tasks';
-import { DECOR, NOTE, SHOP_HENS, SLOTS, type ShopHen } from '../data/shop';
-import { NAMES, type Line, type Scene } from '../data/story';
+import { ACHIEVEMENTS, GIFTS, OUTFITS, RECIPES, openTasks, type Task, chapter, chapterCost, chapterTasks, twinning } from '../data/tasks';
+import { DECOR, NOTE, SHOP_HENS, SLOTS, slotOpen, type ShopHen } from '../data/shop';
+import { groceries, upgrades } from './cafe';
+import { LOW_WHO, NAMES, type Line, type Scene } from '../data/story';
 import type { Goal } from '../match/engine';
 
 export const root = (): HTMLElement => document.getElementById('ui')!;
@@ -82,7 +83,7 @@ export function playStory(scenes: Scene[]): Promise<void> {
       if (li === 0) { bg.style.backgroundImage = sc.bg ? `url(${art('bg_' + sc.bg)})` : 'none'; bg.style.animation = 'none'; void bg.offsetWidth; bg.style.animation = ''; }
       if (who !== last) side = side === 'l' ? 'r' : 'l'; last = who;
       wrap.className = `story ${who === 'narrator' ? 'narr' : side}`; exit = null;
-      low = who === 'ace' || who === 'sam' || who === 'piper' || who === 'lana';
+      low = LOW_WHO.includes(who);
       const prop = sc.prop ? img(sc.prop, 'prop') : null; stage.replaceChildren(); if (prop) stage.append(prop);
       say.replaceChildren(el('span', '', text)); if (NAMES[who]) say.prepend(el('b', '', NAMES[who]));
       pic = pose ? img(pose, `who ${side} ${act ? 'act' : ''}`) : null;
@@ -100,13 +101,13 @@ export const talk = (lines: Line[]): Promise<void> => playStory([{ lines }]);
 export function goalIcon(g: Goal): string { return g.kind === 'color' ? `t${g.color}` : g.kind === 'crate' ? 'b_crate' : g.kind === 'chick' ? 'b_cage' : 'snowtile'; }
 export function goalImg(g: Goal): HTMLImageElement { const i = img(goalIcon(g)); if (g.kind === 'snow') i.src = './snowtile.svg'; return i; }
 export function tasksPopup(go: (t: Task, pick: number) => void, play: () => void): void {
-  const open = openTasks(save.tasks), spent = TASKS.filter(t => save.tasks[t.id] !== undefined).reduce((n, t) => n + t.cost, 0);
-  const fill = el('i'); fill.style.transform = `scaleX(${spent / TOTAL_COST})`;
+  const open = openTasks(save.tasks), ch = chapter(save.tasks), all = chapterCost(ch), spent = chapterTasks(ch).filter(t => save.tasks[t.id] !== undefined).reduce((n, t) => n + t.cost, 0);
+  const fill = el('i'); fill.style.transform = `scaleX(${spent / all})`;
   const list = open.map(t => el('div', 'task', img(t.icon), el('span', '', t.title), button(`btn ${save.stars >= t.cost ? '' : 'plain'}`, () => {
     if (save.stars < t.cost) { p.close(); popup('Not enough stars yet', {}, img('i_star', 'hero'), el('p', '', `You need ${t.cost} ${t.cost > 1 ? 'stars' : 'star'} for this one. Win a puzzle to earn a star!`), button('btn gold', () => { document.querySelector('.veil')?.remove(); play(); }, 'Play a puzzle')); return; }
     p.close(); if (t.pick) pickPopup(t, i => go(t, i)); else go(t, 0);
   }, img('i_star'), String(t.cost))));
-  const p = popup('Farm to-do list', {}, el('div', 'bar', fill, el('b', '', `Chapter 1: ${Math.round(spent / TOTAL_COST * 100)}%`)), ...(list.length ? list : [img('lana_2', 'hero'), el('p', '', "That's everything! Chapter 2 is on the way. Until then, there's a new Daily Scramble every day.")]));
+  const p = popup('Farm to-do list', {}, el('div', 'bar', fill, el('b', '', `Chapter ${ch}: ${Math.round(spent / all * 100)}%`)), ...(list.length ? list : [img('lana_2', 'hero'), el('p', '', "That's everything for now! Chapter 3 is on the way. Until then, keep the café busy and play the Daily Scramble.")]));
 }
 function pickPopup(t: Task, cb: (i: number) => void): void {
   const p = popup('Pick your favorite', {}, el('p', '', "This one's staying on the farm, so pick the one you love."), el('div', 'pick', ...t.pick!.map((o, i) => button('', () => { p.close(); cb(i); }, img(o.art), o.name))));
@@ -141,17 +142,18 @@ export function bookPopup(onWear: () => void): void {
       photo('vanessa_2', 'Vanessa', 'Runs the place', true), photo('ryan_2', 'Ryan', 'In charge of butter', true), photo('lana_1', 'Lana', 'Just a little chicken', true), photo('piper_0', 'Piper', 'Not a fan of fences', true),
       photo('ace_1', 'Ace', 'Ball? Ball.', has('drift')), photo('sam_3', 'Sam', 'Would never. Probably.', has('cook')), photo('hen0', 'Henrietta', 'Always overdressed', has('coop')), photo('hen1', 'Professor Cluck', 'Read a book once', has('coop')),
       photo('hen7', 'Hennifer', 'Always cold', has('coop')), photo('hen6', 'Sir Crows-a-Lot', 'Not a morning person', has('barn')), photo('hen8', 'Goldie Hen', 'Thinks she\'s famous', has('hunt')), photo('hen2', 'Nugget', 'Doesn\'t get the joke', has('hunt')), ...SHOP_HENS.filter(h => save.hens[h.id]).map(h => photo(`hen${h.a}`, save.hens[h.id], 'Named by you', true))))]],
-    ['Outfits', () => [el('h2', '', 'Tap an outfit to put it on'), el('div', 'scroll', el('div', 'photos', ...OUTFITS.map(o => { const ok = has(o.need), on = save.wear[o.who] === o.id; const b = photo(o.art, o.name, ok ? (on ? 'Wearing it' : '') : o.hint!, ok); if (on) b.classList.add('on'); if (ok) { b.classList.add('block'); b.addEventListener('click', () => { save.wear[o.who] = o.id; flush(); sfx.make(); onWear(); draw(1); }); } return b; })))]],
+    ['Outfits', () => [el('h2', '', 'Tap an outfit to put it on'), el('div', 'scroll', el('div', 'photos', ...OUTFITS.map(o => { const ok = has(o.need), on = save.wear[o.who] === o.id; const b = photo(o.art, o.name, ok ? (on ? 'Wearing it' : '') : o.hint!, ok); if (on) b.classList.add('on'); if (ok) { b.classList.add('block'); b.addEventListener('click', () => { save.wear[o.who] = o.id; flush(); sfx.make(); onWear(); if (twinning(save.wear)) achieve('twins'); draw(1); }); } return b; })))]],
     ['Recipes', () => [el('h2', '', 'Family recipe box'), ...(save.recipes.length ? RECIPES.filter(r => save.recipes.includes(r.id)).map(r => el('div', 'recipe', img(r.art), el('div', '', el('h3', '', r.name), el('small', '', `From ${r.by}`), el('ol', '', ...r.steps.map(s => el('li', '', s))), el('small', '', r.note)))) : [img('i_pie', 'hero'), el('p', '', "It's empty for now. Get the stove working and you'll have your first recipe.")])]],
     ['Awards', () => [el('h2', '', `Awards: ${Object.keys(save.ach).length} of ${ACHIEVEMENTS.length}`), el('div', 'scroll', el('div', 'ach', ...ACHIEVEMENTS.map(a => el('div', save.ach[a.id] ? '' : 'no', img('i_star'), a.secret && !save.ach[a.id] ? el('span', '', 'Secret award', el('small', '', 'Vanessa might say something about it')) : el('span', '', a.name, el('small', '', a.how))))))]],
-    ['The letter', () => [el('h2', '', 'Piper has your letter'), img(save.scraps ? 'i_scrap' : 'i_letter', 'hero'), el('p', '', save.scraps ? "You found the first piece! It's just a corner, but the seal's still on it. The rest is buried somewhere on the farm." : "Ryan wrote you a letter, and Piper's got it. Keep fixing up the farm. She's bound to slip up sooner or later."), el('p', '', save.decor.statue === undefined ? `Golden eggs: ${save.gold}. The farm shop takes them!` : `Golden eggs: ${save.gold}`)]],
+    ['The letter', () => [el('h2', '', 'Piper has your letter'), img(save.scraps ? 'i_scrap' : 'i_letter', 'hero'), el('p', '', save.scraps >= 2 ? "Two pieces down! Piper brought the second one herself, on New Year's Eve. The rest of the letter is still out there somewhere past Chicken Town." : save.scraps ? "You found the first piece! It's just a corner, but the seal's still on it. The rest is buried somewhere on the farm." : "Ryan wrote you a letter, and Piper's got it. Keep fixing up the farm. She's bound to slip up sooner or later."), el('p', '', save.decor.statue === undefined ? `Golden eggs: ${save.gold}. The farm shop takes them!` : `Golden eggs: ${save.gold}`)]],
   ];
   const btns = tabs.map(([n], i) => button('', () => draw(i), n));
   const draw = (i: number) => { btns.forEach((b, k) => b.classList.toggle('on', k === i)); page.replaceChildren(...(tabs[i][1]().filter(Boolean) as Node[])); };
   popup('', { cls: 'book' }, el('div', 'tabs', ...btns), page); draw(0);
 }
 /** Decorations, hens and (once the market is open) egg sales. A new decoration already has a spot, so closing the game here never loses it. */
-export function shopPopup(on: { place: (id: string) => void; hen: (id: string, fresh: boolean) => void }): void {
+export function shopPopup(on: { place: (id: string) => void; hen: (id: string, fresh: boolean) => void; upgraded?: (id: string) => void }, start = 0): void {
+  let tab = start; const cafe = save.tasks.cafe !== undefined, tabs = el('div', 'row shoptabs');
   const market = save.tasks.market !== undefined, top = el('div', 'purse'), grid = el('div', 'shop'); save.seen.shop = 1; flush(); document.querySelector('[data-id=shop] .dot')?.remove();
   const pay = (price: number, gold = false): boolean => {
     const have = gold ? save.gold : save.coins; if (have < price) { const n = price - have; toast(gold ? 'i_gold' : 'i_coin', gold ? `You need ${n} more golden ${n > 1 ? 'eggs' : 'egg'}` : `You need ${n} more ${n > 1 ? 'coins' : 'coin'}`, gold ? 'They turn up in the story and in daily gifts' : 'Win puzzles or sell some eggs'); return false; }
@@ -160,11 +162,14 @@ export function shopPopup(on: { place: (id: string) => void; hen: (id: string, f
   const tile = (id: string, pic: string, name: string, price: number, gold: boolean, own: string | false, go: () => void) => { const b = button(`btn ${own ? 'plain' : 'gold'}`, go, ...(own ? [own] : [img(gold ? 'i_gold' : 'i_coin'), String(price)])); b.dataset.buy = id; b.setAttribute('aria-label', own ? `${own} ${name}` : `Buy ${name} for ${price} ${gold ? 'golden eggs' : 'coins'}`); return el('div', '', img(pic), el('span', '', name), b); };
   const draw = () => {
     const sell = save.eggs * 4;
+    tabs.replaceChildren(...(cafe ? ['Farm shop', 'Groceries', 'Upgrades'].map((n, i) => { const b = button(`btn ${tab === i ? 'gold' : 'plain'}`, () => { tab = i; draw(); }, n); b.dataset.tab = String(i); return b; }) : []));
+    if (tab === 1) { top.replaceChildren(el('span', '', img('i_coin'), String(save.coins)), el('small', '', 'Short on something for a recipe? Buy it here.')); grid.replaceChildren(...groceries(draw)); return; }
+    if (tab === 2) { top.replaceChildren(el('span', '', img('i_coin'), String(save.coins)), el('small', '', 'Upgrades for the café. Each one is for keeps.')); grid.replaceChildren(...upgrades(draw, id => on.upgraded?.(id))); return; }
     top.replaceChildren(el('span', '', img('i_coin'), String(save.coins)), el('span', '', img('i_gold'), String(save.gold)), ...(market ? [save.eggs ? (() => { const b = button('btn', () => { if (!save.eggs) return; const c = save.eggs * 4; save.eggs = 0; save.coins += c; bump('sold'); flush(); refreshPills(); toast('i_coin', `Sold! +${c} coins`); draw(); }, `Sell ${save.eggs} ${save.eggs > 1 ? 'eggs' : 'egg'} for`, img('i_coin'), String(sell)); b.dataset.id = 'sell'; return b; })() : el('small', '', 'No eggs to sell right now')] : [el('small', '', 'Reopen the market stall to sell eggs here')]));
-    grid.replaceChildren(...DECOR.map(d => tile(d.id, d.art, d.name, d.price, !!d.gold, save.decor[d.id] !== undefined && 'Move', () => {
+    grid.replaceChildren(...DECOR.filter(d => !d.ch || save.tasks.gate !== undefined).map(d => tile(d.id, d.art, d.name, d.price, !!d.gold, save.decor[d.id] !== undefined && 'Move', () => {
       if (save.decor[d.id] === undefined) {
-        if (!pay(d.price, d.gold)) return; const used = Object.values(save.decor); save.decor[d.id] = SLOTS.findIndex((_, i) => !used.includes(i)); flush(); refreshPills(); sfx.make();
-        if (DECOR.every(q => q.gold || save.decor[q.id] !== undefined)) achieve('decor');
+        if (!pay(d.price, d.gold)) return; const used = Object.values(save.decor); save.decor[d.id] = SLOTS.findIndex((_, i) => !used.includes(i) && slotOpen(i, save.tasks.gate !== undefined)); flush(); refreshPills(); sfx.make();
+        if (DECOR.every(q => q.gold || q.ch || save.decor[q.id] !== undefined)) achieve('decor');
       }
       p.close(); on.place(d.id);
     })), ...SHOP_HENS.map(h => tile(h.id, `hen${h.a}`, save.hens[h.id] ?? h.kind, h.price, false, !!save.hens[h.id] && 'Rename', () => {
@@ -172,7 +177,7 @@ export function shopPopup(on: { place: (id: string) => void; hen: (id: string, f
       p.close(); namePopup(h, () => on.hen(h.id, fresh));
     })));
   };
-  const p = popup('Farm shop', { cls: 'wide' }, top, el('div', 'scroll', grid)); draw();
+  const p = popup(cafe ? 'Market' : 'Farm shop', { cls: 'wide' }, tabs, top, el('div', 'scroll', grid)); draw();
 }
 function namePopup(h: ShopHen, done: () => void): void {
   const input = document.createElement('input'); input.className = 'block'; input.maxLength = 18; input.autocomplete = 'off'; input.setAttribute('autocapitalize', 'words'); input.spellcheck = false; input.value = save.hens[h.id]; input.setAttribute('aria-label', "Your hen's name");

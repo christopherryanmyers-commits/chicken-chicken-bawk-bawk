@@ -3,6 +3,8 @@ import { Engine, type LevelDef, type Phase, type Pos, type Special, type Tile } 
 import { achieve, button, clearUi, el, goalImg, img, popup, setHud, talk, toast } from '../ui/ui';
 import { H, bubble, domToWorld, snowfall, tween, view, wait } from '../systems/view';
 import { bump, flush, loseLife, once, save, today, type Booster } from '../systems/save';
+import { gather, receive } from '../systems/cafe';
+import { INGS, type Ing } from '../data/cafe';
 import { sfx } from '../systems/audio';
 import { CHEERS, TIPS } from '../data/story';
 
@@ -200,11 +202,12 @@ export class Match extends Phaser.Scene {
   private async win(): Promise<void> {
     this.over = true; this.playing = true; const spare = this.e.movesLeft, coins = this.daily ? 60 : 20 + spare * 3 + (this.level.hard ? 30 : 0);
     // Bank the reward before any animation: closing the app now must not lose it.
+    const got = save.tasks.cafe !== undefined ? gather(this.e.cleared) : {}; receive(got);
     save.coins += coins; if (this.daily) save.puzzleDay = today(); else { save.stars++; save.level++; save.streak++; } flush(); bump('wins');
     this.ui.moves?.classList.remove('low'); sfx.win(); const b = bubble(this, 0, 10, spare ? 'You did it! BAWK BAWK!' : 'You did it!', 1000, 44); b.setDepth(300); await wait(this, 900);
     for (const ph of this.e.bonus()) { this.drawMoves(); await this.show(ph); } await wait(this, 250);
     achieve('first'); if (this.level.hard) achieve('hard'); if (save.streak >= 3) achieve('streak'); sfx.giggle();
-    const p = popup(this.daily ? 'You cracked it!' : this.level.hard ? 'You beat a hard one!' : `Level ${this.level.id} done!`, { noClose: true }, img(['lana_2', 'vanessa_4', 'ryan_4', 'ace_3'][this.level.id % 4], 'hero'), el('div', 'row', this.daily ? null : el('div', 'goal', img('i_star'), '+1'), el('div', 'goal', img('i_coin'), `+${coins}`)), !this.daily && save.streak < 4 ? el('p', '', save.streak > 1 ? `That's ${save.streak} in a row! ${save.streak < 3 ? 'Keep going for more free power-ups.' : 'You get all three power-ups next time!'}` : 'Win the next one too and you get a free power-up.') : null, (() => { const x = button('btn gold', () => { p.close(); this.scene.start('Hub', { won: this.daily ? 0 : 1 }); }, 'Back to the farm'); x.dataset.id = 'home'; return x; })());
+    const p = popup(this.daily ? 'You cracked it!' : this.level.hard ? 'You beat a hard one!' : `Level ${this.level.id} done!`, { noClose: true }, img(['lana_2', 'vanessa_4', 'ryan_4', 'ace_3'][this.level.id % 4], 'hero'), el('div', 'row', this.daily ? null : el('div', 'goal', img('i_star'), '+1'), el('div', 'goal', img('i_coin'), `+${coins}`), ...Object.entries(got).map(([i, n]) => el('div', 'goal', img(INGS[i as Ing].art), `+${n}`))), !this.daily && save.streak < 4 ? el('p', '', save.streak > 1 ? `That's ${save.streak} in a row! ${save.streak < 3 ? 'Keep going for more free power-ups.' : 'You get all three power-ups next time!'}` : 'Win the next one too and you get a free power-up.') : null, (() => { const x = button('btn gold', () => { p.close(); this.scene.start('Hub', { won: this.daily ? 0 : 1 }); }, 'Back to the farm'); x.dataset.id = 'home'; return x; })());
   }
   private async outOfMoves(): Promise<void> {
     this.playing = true; this.modal = true; this.queued = null; await wait(this, 250); sfx.lose(); const left = this.level.goals.map((g, i) => [g, this.e.goalLeft(i)] as const).filter(x => x[1] > 0);
