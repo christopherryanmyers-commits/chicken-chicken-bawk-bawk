@@ -1,11 +1,12 @@
+import { LEVELS } from './data/levels';
 import Phaser from 'phaser';
 import { registerSW } from 'virtual:pwa-register';
-import { el, button, root, img, playStory } from './ui/ui';
+import { el, button, edgePopup, iphone, root, img, playStory } from './ui/ui';
 import { DECOR, SLOTS } from './data/shop';
 import { STORY, TIPS } from './data/story';
 import { measure, view } from './systems/view';
 import { unlockAudio } from './systems/audio';
-import { save, flush } from './systems/save';
+import { save, flush, once } from './systems/save';
 import { Boot, Title } from './scenes/title';
 import { Hub } from './scenes/hub';
 import { Match } from './scenes/match';
@@ -38,8 +39,12 @@ function launch(): void {
       game.canvas.style.width = `${innerWidth}px`; game.canvas.style.height = `${innerHeight}px`; game.scale.refresh();
       game.events.emit('relayout');
     }, 120); };
+    // The iPhone took the finger (notifications pulled down) or the game went to the back: scenes let go of any drag and stop their clocks.
+    const stop = () => game.events.emit('interrupted'); addEventListener('touchcancel', stop); addEventListener('blur', stop); document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
+    let y0 = 99; addEventListener('touchstart', e => { y0 = e.touches[0]?.clientY ?? 99; }, { capture: true, passive: true });
+    addEventListener('touchcancel', () => { if (y0 < 40 && iphone() && !document.querySelector('.veil,.story') && game.scene.isActive('Hub') && once('tip_edge')) edgePopup(); });
     addEventListener('resize', resize); addEventListener('orientationchange', resize);
-    if (import.meta.env.DEV || localStorage.getItem('ccbb_test')) (window as any).__cc = { game, save, flush, view, playStory, STORY, TIPS, SLOTS, DECOR };
+    if (import.meta.env.DEV || localStorage.getItem('ccbb_test')) (window as any).__cc = { game, save, flush, view, playStory, STORY, TIPS, SLOTS, DECOR, LEVELS };
   };
   if (innerWidth >= innerHeight || innerWidth > 600) go();
   else { const turn = () => { if (innerWidth >= innerHeight) { removeEventListener('resize', turn); setTimeout(go, 150); } }; addEventListener('resize', turn); }

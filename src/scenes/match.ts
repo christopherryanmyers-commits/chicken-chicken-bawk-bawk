@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
 import { Engine, type LevelDef, type Phase, type Pos, type Special, type Tile } from '../match/engine';
-import { achieve, button, clearUi, el, goalImg, img, popup, setHud, talk, toast } from '../ui/ui';
-import { H, bubble, domToWorld, snowfall, tween, view, wait } from '../systems/view';
+import { achieve, button, clearUi, el, goalImg, img, popup, rectOf, setHud, talk, toast, type Look } from '../ui/ui';
+import { H, bubble, domToWorld, edgeTop, snowfall, tween, view, wait } from '../systems/view';
 import { bump, flush, loseLife, once, save, today, type Booster } from '../systems/save';
-import { gather, receive } from '../systems/cafe';
-import { INGS, type Ing } from '../data/cafe';
+import { canFill, delivery, focus, gather, plus, receive } from '../systems/cafe';
+import { bagIcons, folk } from '../ui/cafe';
 import { sfx } from '../systems/audio';
 import { CHEERS, TIPS } from '../data/story';
 
@@ -16,27 +16,29 @@ interface Piece { o: Phaser.GameObjects.Image; ice: Phaser.GameObjects.Image | n
 type Act = { kind: 'swap'; a: Pos; b: Pos } | { kind: 'tap'; p: Pos };
 
 export class Match extends Phaser.Scene {
-  private e!: Engine; private level!: LevelDef; private daily = false; private cell = 84; private pieces = new Map<number, Piece>();
+  private e!: Engine; private level!: LevelDef; private daily = false; private harvest = false; private day = ''; private asking: { close: () => void } | null = null; private cell = 84; private pieces = new Map<number, Piece>();
   private blockers = new Map<number, Phaser.GameObjects.Image>(); private snows = new Map<number, Phaser.GameObjects.Image>();
   private playing = true; private over = false; private queued: Act | null = null; private sel: Pos | null = null; private ring!: Phaser.GameObjects.Image; private down: { p: Pos; x: number; y: number } | null = null;
   private tool: Booster | null = null; private idle = 0; private hintTweens: Phaser.Tweens.Tween[] = []; private ui: { moves?: HTMLElement; goals: HTMLElement[]; tools: Partial<Record<Booster, HTMLElement>>; banner?: HTMLElement } = { goals: [], tools: {} }; private shown: number[] = []; private modal = false; private back!: Phaser.GameObjects.Image;
   constructor() { super('Match'); }
 
-  create(data: { level: LevelDef; daily: boolean }): void {
-    clearUi(); this.level = data.level; this.daily = data.daily; this.pieces.clear(); this.blockers.clear(); this.snows.clear(); this.playing = true; this.over = false; this.queued = null; this.sel = null; this.down = null; this.tool = null; this.idle = 0; this.hintTweens = []; this.modal = false;
+  /** A side puzzle (daily or harvest) never touches the story: no star, no level, no streak lost. */
+  private get aside(): boolean { return this.daily || this.harvest; }
+  create(data: { level: LevelDef; daily: boolean; harvest?: boolean }): void {
+    clearUi(); this.level = data.level; this.daily = data.daily; this.harvest = !!data.harvest; this.day = today(); this.asking = null; this.pieces.clear(); this.blockers.clear(); this.snows.clear(); this.playing = true; this.over = false; this.queued = null; this.sel = null; this.down = null; this.tool = null; this.idle = 0; this.hintTweens = []; this.modal = false;
     this.e = new Engine(this.level); this.shown = this.level.goals.map(g => g.n); this.textures_();
     this.back = this.add.image(0, 0, 'bg_barn').setDepth(-20); snowfall(this, -190, -200, 380, 330, 26, -10);
     this.hud(); this.board(); this.frame();
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.press(p)); this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.move(p)); this.input.on('pointerup', () => this.release());
-    const re = () => this.frame(); this.game.events.on('relayout', re); this.events.once('shutdown', () => this.game.events.off('relayout', re));
+    const re = () => this.frame(), drop = () => { this.down = null; }; this.game.events.on('relayout', re); this.game.events.on('interrupted', drop); this.events.once('shutdown', () => { this.game.events.off('relayout', re); this.game.events.off('interrupted', drop); });
     (this as any).debugAct = (a: Act) => this.act(a);
     void this.intro();
   }
   /** Board sits at world origin; the camera adapts to any screen shape. */
   private frame(): void {
-    const { W, safe, S } = view, rem = parseFloat(document.documentElement.style.fontSize) / (innerHeight / H), left = Math.max(safe.l, 16) + 12.4 * rem, right = Math.max(safe.r, 16) + 8.6 * rem, bot = Math.max(safe.b * .7, 12);
-    const bw = this.e.cols * this.cell + 30, bh = this.e.rows * this.cell + 30, k = Math.min((W - left - right) / bw, (H - bot - 12) / bh, 1.12), cam = this.cameras.main;
-    cam.setZoom(S * k); cam.centerOn(-((left - right) / 2) / k, (bot - 12) / 2 / k); const vw = W / k, vh = H / k; this.back.setPosition(cam.midPoint.x || -((left - right) / 2) / k, (bot - 12) / 2 / k).setScale(Math.max(vw / this.back.width, vh / this.back.height) * 1.02);
+    const { W, safe, S } = view, rem = parseFloat(document.documentElement.style.fontSize) / (innerHeight / H), left = Math.max(safe.l, 16) + 12.4 * rem, right = Math.max(safe.r, 16) + 8.6 * rem, bot = Math.max(safe.b * .7, 12), top = edgeTop();
+    const bw = this.e.cols * this.cell + 30, bh = this.e.rows * this.cell + 30, k = Math.min((W - left - right) / bw, (H - bot - top) / bh, 1.12), cam = this.cameras.main;
+    cam.setZoom(S * k); cam.centerOn(-((left - right) / 2) / k, (bot - top) / 2 / k); const vw = W / k, vh = H / k; this.back.setPosition(cam.midPoint.x || -((left - right) / 2) / k, (bot - top) / 2 / k).setScale(Math.max(vw / this.back.width, vh / this.back.height) * 1.02);
   }
   private textures_(): void {
     const mk = (k: string, fn: (g: CanvasRenderingContext2D) => void) => { if (this.textures.exists(k)) return; const t = this.textures.createCanvas(k, 128, 128)!; fn(t.getContext()); t.refresh(); };
@@ -88,13 +90,13 @@ export class Match extends Phaser.Scene {
   private pickTool(k: Booster): void {
     if (this.over || this.modal) return; this.clearHint(); this.select(null);
     if (this.tool === k) { this.tool = null; return this.drawTools(); }
-    if (!save.boosters[k]) { this.modal = true; const shut = () => { this.modal = false; }; const p = popup('All out!', { close: shut }, img(`i_${k}`, 'hero'), el('p', '', ASK[k] + '.'), button('btn gold', () => { if (save.coins < PRICE[k]) { toast('i_coin', 'Not enough coins', `You have ${save.coins}`); return; } save.coins -= PRICE[k]; save.boosters[k]++; flush(); sfx.coin(); p.close(); shut(); this.tool = k; this.drawTools(); }, 'Buy one', img('i_coin'), String(PRICE[k])), el('p', '', `You have ${save.coins} coins.`)); return; }
+    if (!save.boosters[k]) { this.modal = true; const shut = () => { this.modal = false; }; const p = this.asking = popup('All out!', { close: shut }, img(`i_${k}`, 'hero'), el('p', '', ASK[k] + '.'), button('btn gold', () => { if (save.coins < PRICE[k]) { toast('i_coin', 'Not enough coins', `You have ${save.coins}`); return; } save.coins -= PRICE[k]; save.boosters[k]++; flush(); sfx.coin(); p.close(); shut(); this.tool = k; this.drawTools(); }, 'Buy one', img('i_coin'), String(PRICE[k])), el('p', '', `You have ${save.coins} coins.`)); return; }
     this.tool = k; this.drawTools();
   }
   private quit(): void {
     if (this.over || this.modal) return; this.modal = true; const started = this.e.movesLeft < this.level.moves;
-    const leave = () => { if (started) { loseLife(); save.streak = 0; flush(); } this.over = true; this.scene.start('Hub'); }; if (!started) return leave();
-    const p = popup('Leave this puzzle?', { close: () => { this.modal = false; } }, img('lana_3', 'hero'), el('p', '', save.streak ? "You'll lose a heart and your win streak." : "You'll lose a heart."), el('div', 'row', button('btn', () => { p.close(); this.modal = false; }, 'Keep playing'), button('btn red', () => { p.close(); leave(); }, 'Leave')));
+    const leave = () => { if (this.over) return; if (started) { loseLife(); if (!this.aside) save.streak = 0; flush(); } this.over = true; this.scene.start('Hub'); }; if (!started) return leave();
+    const p = this.asking = popup('Leave this puzzle?', { close: () => { this.modal = false; } }, img('lana_3', 'hero'), el('p', '', save.streak && !this.aside ? "You'll lose a heart and your win streak." : "You'll lose a heart."), el('div', 'row', button('btn', () => { p.close(); this.modal = false; }, 'Keep playing'), button('btn red', () => { p.close(); leave(); }, 'Leave')));
   }
 
   // ---------- input ----------
@@ -136,7 +138,8 @@ export class Match extends Phaser.Scene {
     this.playing = true; this.clearHint(); this.select(null); this.drawMoves(); let best = 0;
     for (const ph of out) { if (ph.type === 'clear') best = Math.max(best, ph.combo); await this.show(ph); }
     if (best >= 3) this.cheer(best); this.shown = this.level.goals.map((_, i) => this.e.goalLeft(i)); this.shown.forEach((_, i) => { const t = this.ui.goals[i]?.querySelector('span'); if (t && t.textContent !== (this.shown[i] ? String(this.shown[i]) : '✓')) this.drawGoal(i); });
-    this.idle = 0; if (this.e.won) return void this.win(); if (this.e.lost) return void this.outOfMoves();
+    this.idle = 0; if (this.e.won || this.e.lost) { this.asking?.close(); this.asking = null; this.modal = false; } // a question left open must not outlive the puzzle
+    if (this.e.won) return void this.win(); if (this.e.lost) return void this.outOfMoves();
     this.playing = false; const q = this.queued; this.queued = null; if (q && (q.kind === 'swap' || this.e.grid[q.p.r]?.[q.p.c]?.tile?.special)) this.act(q);
   }
   private cheer(n: number): void { const t = this.add.text(0, -20, CHEERS[Math.min(n - 3, CHEERS.length - 1)], { fontFamily: 'Grandstander Variable', fontStyle: '900', fontSize: '66px', color: '#ffd84d', stroke: '#8a2125', strokeThickness: 14, resolution: view.S }).setOrigin(.5).setDepth(200).setScale(0).setAngle(-5); this.tweens.add({ targets: t, scale: 1, duration: 260, ease: 'Back.Out' }); this.tweens.add({ targets: t, y: -110, alpha: 0, delay: 750, duration: 350, onComplete: () => t.destroy() }); }
@@ -196,18 +199,24 @@ export class Match extends Phaser.Scene {
 
   // ---------- beginning and end ----------
   private async intro(): Promise<void> {
-    const tip = this.level.intro; if (tip && once(`tip_${tip}`)) { this.modal = true; await wait(this, 300); await talk(TIPS[tip]); if (tip === 'match4') await talk([['ryan', 'ryan_0', "Oh, and if you get stuck, grab something from the right side. You've got a spatula, an oven mitt and Ace's tennis ball. Don't tell Ace."]]); this.modal = false; }
-    const n = this.daily ? 0 : Math.min(3, save.streak); if (n) { const p = this.e.place((['rocketV', 'bomb', 'rainbow'] as Special[]).slice(0, n)); if (p) await this.show(p); } this.playing = false; const q = this.queued; this.queued = null; if (q) this.act(q);
+    const tip = this.level.intro; if (tip && once(`tip_${tip}`)) { this.modal = true; await wait(this, 300); await talk(TIPS[tip], this.about(tip)); if (tip === 'match4') await talk([['ryan', 'ryan_0', "Oh, and if you get stuck, grab something from the right side. You've got a spatula, an oven mitt and Ace's tennis ball. Don't tell Ace."]], rectOf('.panel.tools')); this.modal = false; }
+    const n = this.aside ? 0 : Math.min(3, save.streak); if (n) { const p = this.e.place((['rocketV', 'bomb', 'rainbow'] as Special[]).slice(0, n)); if (p) await this.show(p); } this.playing = false; const q = this.queued; this.queued = null; if (q) this.act(q);
+  }
+  /** What each how-to is talking about: the list on the left, or the things on the board. */
+  private about(tip: string): Look {
+    if (tip === 'match3') return rectOf('.panel.goals');
+    return () => { const c = this.cameras.main, at: [number, number][] = []; this.e.each((cell, r, k) => { if (tip === 'crate' ? cell.blocker?.kind === 'crate' : tip === 'chick' ? cell.blocker?.kind === 'cage' : tip === 'snow' ? cell.snow : tip === 'ice' ? cell.tile?.ice : false) at.push([r, k]); }); if (!at.length) return null;
+      c.preRender(); const z = c.zoom / view.dpr, h = this.cell / 2, x = at.map(q => this.X(q[1])), y = at.map(q => this.Y(q[0])); return { left: (Math.min(...x) - h - c.worldView.x) * z, right: (Math.max(...x) + h - c.worldView.x) * z, top: (Math.min(...y) - h - c.worldView.y) * z, bottom: (Math.max(...y) + h - c.worldView.y) * z }; };
   }
   private async win(): Promise<void> {
-    this.over = true; this.playing = true; const spare = this.e.movesLeft, coins = this.daily ? 60 : 20 + spare * 3 + (this.level.hard ? 30 : 0);
+    this.over = true; this.playing = true; const spare = this.e.movesLeft, coins = this.daily ? 60 : this.harvest ? 10 + spare : 20 + spare * 3 + (this.level.hard ? 30 : 0);
     // Bank the reward before any animation: closing the app now must not lose it.
-    const got = save.tasks.cafe !== undefined ? gather(this.e.cleared) : {}; receive(got);
-    save.coins += coins; if (this.daily) save.puzzleDay = today(); else { save.stars++; save.level++; save.streak++; } flush(); bump('wins');
+    const order = save.tasks.cafe !== undefined ? focus() : undefined, brought = save.tasks.cafe !== undefined ? delivery(order, this.harvest) : {}, got = save.tasks.cafe !== undefined ? plus(gather(this.e.cleared), brought) : {}; receive(got); const full = !!order && canFill(order);
+    save.coins += coins; if (this.daily) save.puzzleDay = this.day; else if (!this.harvest) { save.stars++; save.level++; save.streak++; } flush(); bump('wins');
     this.ui.moves?.classList.remove('low'); sfx.win(); const b = bubble(this, 0, 10, spare ? 'You did it! BAWK BAWK!' : 'You did it!', 1000, 44); b.setDepth(300); await wait(this, 900);
     for (const ph of this.e.bonus()) { this.drawMoves(); await this.show(ph); } await wait(this, 250);
     achieve('first'); if (this.level.hard) achieve('hard'); if (save.streak >= 3) achieve('streak'); sfx.giggle();
-    const p = popup(this.daily ? 'You cracked it!' : this.level.hard ? 'You beat a hard one!' : `Level ${this.level.id} done!`, { noClose: true }, img(['lana_2', 'vanessa_4', 'ryan_4', 'ace_3'][this.level.id % 4], 'hero'), el('div', 'row', this.daily ? null : el('div', 'goal', img('i_star'), '+1'), el('div', 'goal', img('i_coin'), `+${coins}`), ...Object.entries(got).map(([i, n]) => el('div', 'goal', img(INGS[i as Ing].art), `+${n}`))), !this.daily && save.streak < 4 ? el('p', '', save.streak > 1 ? `That's ${save.streak} in a row! ${save.streak < 3 ? 'Keep going for more free power-ups.' : 'You get all three power-ups next time!'}` : 'Win the next one too and you get a free power-up.') : null, (() => { const x = button('btn gold', () => { p.close(); this.scene.start('Hub', { won: this.daily ? 0 : 1 }); }, 'Back to the farm'); x.dataset.id = 'home'; return x; })());
+    const p = popup(this.daily ? 'You cracked it!' : this.harvest ? 'What a harvest!' : this.level.hard ? 'You beat a hard one!' : `Level ${this.level.id} done!`, { noClose: true }, img(['lana_2', 'vanessa_4', 'ryan_4', 'ace_3'][this.level.id % 4], 'hero'), el('div', 'row', this.aside ? null : el('div', 'goal', img('i_star'), '+1'), el('div', 'goal', img('i_coin'), `+${coins}`), ...bagIcons(got)), order && full ? el('p', '', `That's everything for ${folk(order).name}!`) : !this.aside && save.streak < 4 ? el('p', '', save.streak > 1 ? `That's ${save.streak} in a row! ${save.streak < 3 ? 'Keep going for more free power-ups.' : 'You get all three power-ups next time!'}` : 'Win the next one too and you get a free power-up.') : null, el('div', 'row', (() => { const x = button(`btn ${full ? '' : 'gold'}`, () => { p.close(); this.scene.start('Hub', { won: this.aside ? 0 : 1 }); }, 'Back to the farm'); x.dataset.id = 'home'; return x; })(), full ? (() => { const x = button('btn gold', () => { p.close(); this.scene.start('Hub', { won: this.aside ? 0 : 1, open: 'cafe' }); }, 'Serve it now'); x.dataset.id = 'servenow'; return x; })() : null));
   }
   private async outOfMoves(): Promise<void> {
     this.playing = true; this.modal = true; this.queued = null; await wait(this, 250); sfx.lose(); const left = this.level.goals.map((g, i) => [g, this.e.goalLeft(i)] as const).filter(x => x[1] > 0);
@@ -216,7 +225,7 @@ export class Match extends Phaser.Scene {
       (() => { const x = button('btn plain', () => { p.close(); this.failed(); }, 'Give up'); x.dataset.id = 'give'; return x; })()));
   }
   private failed(): void {
-    this.over = true; loseLife(); save.streak = 0; flush();
-    const p = popup('Aw, cluck!', { noClose: true }, img('piper_0', 'hero'), el('p', '', save.lives ? `Piper thinks this is hilarious. Go show her who runs this farm! You have ${save.lives} ${save.lives > 1 ? 'hearts' : 'heart'} left.` : "You're out of hearts, but a new one grows back every 20 minutes."), el('div', 'row', save.lives ? (() => { const x = button('btn gold', () => { p.close(); this.scene.restart({ level: this.level, daily: this.daily }); }, 'Try again'); x.dataset.id = 'retry'; return x; })() : null, button('btn', () => { p.close(); this.scene.start('Hub'); }, 'Farm')));
+    this.over = true; loseLife(); if (!this.aside) save.streak = 0; flush();
+    const p = popup('Aw, cluck!', { noClose: true }, img('piper_0', 'hero'), el('p', '', save.lives ? `Piper thinks this is hilarious. Go show her who runs this farm! You have ${save.lives} ${save.lives > 1 ? 'hearts' : 'heart'} left.` : "You're out of hearts, but a new one grows back every 20 minutes."), el('div', 'row', save.lives ? (() => { const x = button('btn gold', () => { p.close(); this.scene.restart({ level: this.level, daily: this.daily, harvest: this.harvest }); }, 'Try again'); x.dataset.id = 'retry'; return x; })() : null, button('btn', () => { p.close(); this.scene.start('Hub'); }, 'Farm')));
   }
 }

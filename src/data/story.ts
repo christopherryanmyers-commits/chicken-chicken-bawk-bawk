@@ -180,8 +180,15 @@ Object.assign(STORY, {
 });
 export const LOW_WHO = ['ace', 'sam', 'piper', 'lana', 'gertrude', 'mayor', 'granny', 'officer', 'chef', 'peeps', 'rosie'];
 
+/** Vanessa's tour of the order board, the first time she opens it. ui/cafe.ts points each line at its part of the screen. */
+export const CAFE_TIPS: Line[] = [
+  ['vanessa', 'vanessa_2', "Here's who's hungry! Green means we've got it. Red means we still need some."],
+  ['vanessa', 'vanessa_4', "If we have everything, tap Serve and Ryan cooks it on the spot. If we don't, tap Gather and we'll go get exactly what's missing."],
+  ['ryan', 'ryan_4', 'Every three orders is a star. And the more we serve, the more the town sends back.'],
+  ['ryan', 'ryan_2', "Serve it while it's fresh and they tip. No tip? No problem. Nobody ever leaves hungry."],
+];
 export const TIPS: Record<string, Line[]> = {
-  rush: [['vanessa', 'vanessa_2', "Kitchen Rush! Tap ingredients into the bowl to match somebody's order. Then tap them to serve it before they get tired of waiting."], ['ryan', 'ryan_4', "Wrong ingredient? It goes in the bowl anyway. Just dump it out and start over. I do it all the time."]],
+  rush: [['vanessa', 'vanessa_2', "Kitchen Rush! Every card shows what somebody wants, and the green bar is how long they'll wait."], ['vanessa', 'vanessa_4', 'Tap the same ingredients down here, then tap their card to serve it.'], ['ryan', 'ryan_4', "Wrong ingredient? Just dump it out and start over. I do it all the time."]],
   patrol: [['ryan', 'ryan_3', "Piper's digging holes all over the lower field to bury our stuff! Tap her when she pops up to boop her on the nose."], ['vanessa', 'vanessa_0', "Don't boop Ace or Sam, though. They're just trying to help. Badly."]],
   spot: [['vanessa', 'vanessa_2', "Somebody's been messing with the farm. Find the five differences between the two pictures. Tap either side."], ['ace', 'ace_1', "*woof!* (Stuck? Blow the whistle. I've got a great nose.)"]],
   match3: [['ryan', 'ryan_2', "Swap two neighbors to line up three of the same thing. See the list on the left? Grab all of that before you run out of moves!"]],

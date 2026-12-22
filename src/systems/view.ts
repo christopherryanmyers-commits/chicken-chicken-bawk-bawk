@@ -13,6 +13,8 @@ export function measure(): void {
   document.documentElement.style.fontSize = `${Math.min(h / H, w / 1120) * 16}px`;
 }
 export function fitCamera(s: Phaser.Scene): void { s.cameras.main.setZoom(view.S); }
+/** Swipes that start in this strip (about 30 screen points) belong to the iPhone: they pull down notifications. Nothing she swipes may live there. */
+export const edgeTop = (): number => Math.max(view.safe.t, 30 * H / Math.max(1, innerHeight));
 /** Where a DOM element sits, in this scene's world units. */
 export function domToWorld(s: Phaser.Scene, el: Element): { x: number; y: number } { const r = el.getBoundingClientRect(); const p = s.cameras.main.getWorldPoint((r.left + r.width / 2) * view.dpr, (r.top + r.height / 2) * view.dpr); return { x: p.x, y: p.y }; }
 export function worldToDom(s: Phaser.Scene, x: number, y: number): { x: number; y: number } { const c = s.cameras.main, v = c.worldView; return { x: (x - v.x) * c.zoom / view.dpr, y: (y - v.y) * c.zoom / view.dpr }; }
@@ -20,20 +22,22 @@ export const tween = (s: Phaser.Scene, cfg: object): Promise<void> => new Promis
 export const wait = (s: Phaser.Scene, ms: number): Promise<void> => new Promise(res => { s.time.delayedCall(ms, () => res()); });
 
 /** Speech bubble in the world. Every sound in the game gets one of these. */
-export function bubble(s: Phaser.Scene, x: number, y: number, text: string, ms = 1500, size = 26, wrap = 330): Phaser.GameObjects.Container {
+export function bubble(s: Phaser.Scene, x: number, y: number, text: string, ms = 1500, size = 26, wrap = 330, /** Clear space kept at the top of the screen. */ roof = 14): Phaser.GameObjects.Container {
   const t = s.add.text(0, 0, text, { fontFamily: 'Grandstander Variable', fontStyle: '700', fontSize: `${size}px`, color: '#4a2230', align: 'center', wordWrap: { width: wrap }, resolution: view.S }).setOrigin(.5);
   const w = t.width + 34, h = t.height + 20, g = s.add.graphics();
   g.fillStyle(0x4a2230, .22).fillRoundedRect(-w / 2 + 2, -h / 2 + 6, w, h, 20);
   g.fillStyle(0xffffff).fillRoundedRect(-w / 2, -h / 2, w, h, 20);
   // Keep the whole bubble on screen; the tail still points at whoever is talking.
   const cam = s.cameras.main, mx = cam.scrollX + cam.width / 2, my = cam.scrollY + cam.height / 2, hw = cam.width / cam.zoom / 2, hh = cam.height / cam.zoom / 2, edge = (v: number, lo: number, hi: number) => lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v));
-  const bx = edge(x, mx - hw + w / 2 + 14 + view.safe.l, mx + hw - w / 2 - 14 - view.safe.r), by = edge(y - h / 2, my - hh + h / 2 + 14 + view.safe.t, my + hh - h / 2 - 20), tip = edge(x - bx, -w / 2 + 30, w / 2 - 30);
+  const bx = edge(x, mx - hw + w / 2 + 14 + view.safe.l, mx + hw - w / 2 - 14 - view.safe.r), by = edge(y - h / 2, my - hh + h / 2 + roof + view.safe.t, my + hh - h / 2 - 20), tip = edge(x - bx, -w / 2 + 30, w / 2 - 30);
   g.fillTriangle(tip - 11, h / 2 - 2, tip + 11, h / 2 - 2, tip + 2, h / 2 + 16);
   const c = s.add.container(bx, by, [g, t]).setDepth(5000).setScale(0);
   s.tweens.add({ targets: c, scale: 1, duration: 220, ease: 'Back.Out' });
   s.tweens.add({ targets: c, alpha: 0, y: c.y - 14, delay: ms, duration: 220, onComplete: () => c.destroy() });
   return c;
 }
+/** How tall a bubble with these words will be, tail included. */
+export function bubbleTall(s: Phaser.Scene, text: string, size = 26, wrap = 330): number { const t = s.add.text(0, 0, text, { fontFamily: 'Grandstander Variable', fontStyle: '700', fontSize: `${size}px`, wordWrap: { width: wrap } }), h = t.height + 20; t.destroy(); return h; }
 /** Soft procedural textures shared by every scene. */
 export function makeTextures(s: Phaser.Scene): void {
   const mk = (k: string, w: number, h: number, fn: (g: CanvasRenderingContext2D) => void) => { if (s.textures.exists(k)) return; const t = s.textures.createCanvas(k, w, h)!; fn(t.getContext()); t.refresh(); };

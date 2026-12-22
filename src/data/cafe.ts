@@ -1,13 +1,14 @@
 // Chapter 2: ingredients, recipes, Chicken Town folks and the market's groceries. All words live here.
 export type Ing = 'egg' | 'corn' | 'apple' | 'carrot' | 'beet' | 'milk' | 'flour' | 'cheese' | 'butter' | 'crab' | 'lemon';
 export const INGS: Record<Ing, { name: string; art: string; price: number; from: string }> = {
-  egg: { name: 'Eggs', art: 't0', price: 6, from: 'Puzzles and the nest' }, corn: { name: 'Corn', art: 't1', price: 6, from: 'Puzzles' },
-  apple: { name: 'Apples', art: 't2', price: 6, from: 'Puzzles' }, carrot: { name: 'Carrots', art: 't3', price: 6, from: 'Puzzles' },
-  beet: { name: 'Beets', art: 't4', price: 6, from: 'Puzzles' }, milk: { name: 'Milk', art: 'f_milk', price: 8, from: "Gertrude's pen" },
-  flour: { name: 'Flour', art: 'f_flour', price: 8, from: 'The windmill' }, cheese: { name: 'Cheese', art: 'f_cheese', price: 10, from: "Gertrude's pen" },
-  butter: { name: 'Butter', art: 'f_butter', price: 10, from: "Gertrude's pen" }, crab: { name: 'Crab', art: 'f_crab', price: 24, from: 'The fish truck' },
-  lemon: { name: 'Lemons', art: 'f_lemon', price: 8, from: 'The fish truck' },
+  egg: { name: 'Eggs', art: 't0', price: 14, from: 'Puzzles and the nest' }, corn: { name: 'Corn', art: 't1', price: 14, from: 'Puzzles' },
+  apple: { name: 'Apples', art: 't2', price: 14, from: 'Puzzles' }, carrot: { name: 'Carrots', art: 't3', price: 14, from: 'Puzzles' },
+  beet: { name: 'Beets', art: 't4', price: 14, from: 'Puzzles' }, milk: { name: 'Milk', art: 'f_milk', price: 16, from: "Gertrude's pen" },
+  flour: { name: 'Flour', art: 'f_flour', price: 18, from: 'The windmill' }, cheese: { name: 'Cheese', art: 'f_cheese', price: 24, from: "Gertrude's pen" },
+  butter: { name: 'Butter', art: 'f_butter', price: 20, from: "Gertrude's pen" }, crab: { name: 'Crab', art: 'f_crab', price: 45, from: 'The fish truck' },
+  lemon: { name: 'Lemons', art: 'f_lemon', price: 14, from: 'The fish truck' },
 };
+/** Prices sit above what a dish pays on purpose: groceries fill one gap, puzzles fill the pantry. tests/cafe.test.ts checks it. */
 /** Match-3 colors 0-4 are these ingredients. Color 5 (mittens) is not food, though Gertrude disagrees. */
 export const TILE_ING: Ing[] = ['egg', 'corn', 'apple', 'carrot', 'beet'];
 
@@ -37,22 +38,41 @@ export const RECIPES: Recipe[] = [
 ];
 export const recipe = (id: string): Recipe => RECIPES.find(r => r.id === id)!;
 
-export interface Folk { id: string; name: string; art: string; likes: string[]; hi: string[]; thanks: string[] }
+export interface Folk { id: string; name: string; art: string; likes: string[]; hi: string[]; thanks: string[]; /** What they say each time they grow a heart. */ pal: [string, string, string] }
 export const FOLKS: Folk[] = [
-  { id: 'mayor', name: 'Mayor Cluckington', art: 'v_mayor', likes: ['potpie', 'crab', 'empanadas'], hi: ['I shall have your finest dish. Make it two.', 'The Mayor is hungry. That is official business.'], thanks: ['Magnificent! I hereby declare it delicious.', 'I am putting this in my next speech.'] },
-  { id: 'granny', name: 'Granny Featherbottom', art: 'v_granny', likes: ['crumble', 'cocoa', 'potpie'], hi: ["Hello, dearie. I'll take whatever's warm.", "Don't rush on my account. I've got my knitting."], thanks: ['Just like I used to make. Almost.', "You're a treasure. Have a butterscotch."] },
-  { id: 'officer', name: 'Officer Peck', art: 'v_officer', likes: ['scramble', 'cornbread', 'mac'], hi: ["Have you seen a tan dog with a blinking collar? ...Also, I'm hungry.", 'Routine inspection. Of your menu.'], thanks: ['Case closed. Delicious.', "I'll be back. For seconds."] },
-  { id: 'chef', name: 'Chef Le Coq', art: 'v_chef', likes: ['mac', 'cake', 'crab'], hi: ['Bonjour. I am only here to... investigate.', 'Do not tell anyone I was here.'], thanks: ['Mon dieu. It is... acceptable. Very acceptable.', '*chef\'s kiss* Do not tell my restaurant.'] },
-  { id: 'peeps', name: 'The Peep Twins', art: 'v_peeps', likes: ['pancakes', 'cocoa', 'cornbread'], hi: ['Peep! We want the same thing!', 'Two of everything! Peep peep!'], thanks: ['PEEEEP! *happy dance*', 'Best. Day. EVER. Peep!'] },
-  { id: 'rosie', name: 'Rosie Red', art: 'v_rosie', likes: ['cornbread', 'empanadas', 'cake'], hi: ["Howdy, neighbor! What's good today?", 'I walked all the way from town for this!'], thanks: ["Y'all are the best thing to happen to this road.", "I'm telling everybody about this place!"] },
+  { id: 'mayor', name: 'Mayor Cluckington', art: 'v_mayor', likes: ['potpie', 'crab', 'empanadas'], hi: ['I shall have your finest dish. Make it two.', 'The Mayor is hungry. That is official business.'], thanks: ['Magnificent! I hereby declare it delicious.', 'I am putting this in my next speech.'], pal: ["You there! You are now my favorite café. It's official, I stamped something.", "I've named a bench after you. It's a small bench. Budget cuts.", "I'm giving you the key to Chicken Town. Please don't tell Piper it opens things."] },
+  { id: 'granny', name: 'Granny Featherbottom', art: 'v_granny', likes: ['crumble', 'cocoa', 'potpie'], hi: ["Hello, dearie. I'll take whatever's warm.", "Don't rush on my account. I've got my knitting."], thanks: ['Just like I used to make. Almost.', "You're a treasure. Have a butterscotch."], pal: ["You remind me of me, dearie. Only with better knees.", "I knitted something for little Lana. It's a hat. Or a sock. It's one of those.", "You're family now, dearie. That means you have to call me every Sunday."] },
+  { id: 'officer', name: 'Officer Peck', art: 'v_officer', likes: ['scramble', 'cornbread', 'mac'], hi: ["Have you seen a tan dog with a blinking collar? ...Also, I'm hungry.", 'Routine inspection. Of your menu.'], thanks: ['Case closed. Delicious.', "I'll be back. For seconds."], pal: ["Off the record? Best food in town.", "I let Piper go with a warning today. You've made me soft.", "I'm making you an honorary deputy. There's no badge. There's a sticker."] },
+  { id: 'chef', name: 'Chef Le Coq', art: 'v_chef', likes: ['mac', 'cake', 'crab'], hi: ['Bonjour. I am only here to... investigate.', 'Do not tell anyone I was here.'], thanks: ['Mon dieu. It is... acceptable. Very acceptable.', '*chef\'s kiss* Do not tell my restaurant.'], pal: ["I came back. This means nothing.", "I have told one person about you. One! It was my mother.", "Fine. FINE. You are the better cook. If you repeat this, I will deny it."] },
+  { id: 'peeps', name: 'The Peep Twins', art: 'v_peeps', likes: ['pancakes', 'cocoa', 'cornbread'], hi: ['Peep! We want the same thing!', 'Two of everything! Peep peep!'], thanks: ['PEEEEP! *happy dance*', 'Best. Day. EVER. Peep!'], pal: ["Peep! You're our best friend! And our OTHER best friend!", "We drew you a picture! It's you! You're the big one!", "When we grow up we wanna be YOU! Peep peep!"] },
+  { id: 'rosie', name: 'Rosie Red', art: 'v_rosie', likes: ['cornbread', 'empanadas', 'cake'], hi: ["Howdy, neighbor! What's good today?", 'I walked all the way from town for this!'], thanks: ["Y'all are the best thing to happen to this road.", "I'm telling everybody about this place!"], pal: ["I'm saving you a seat at the next barn dance. Bring the little chicken!", "I told my cousins about y'all. I have forty-one cousins.", "Y'all aren't neighbors anymore. Y'all are flock."] },
 ];
 
 /** Market upgrades bought with coins. */
-export const UPGRADES: { id: 'board' | 'menu' | 'fish'; name: string; what: string; art: string; price: number }[] = [
+export type Up = 'fish' | 'basket' | 'sails' | 'pen' | 'board' | 'menu';
+export const UPGRADES: { id: Up; name: string; what: string; art: string; price: number }[] = [
   { id: 'fish', name: 'Chicken Town fish truck', what: 'Crab and lemons at the market, and a recipe from Vanessa', art: 'f_crab', price: 250 },
+  { id: 'basket', name: 'Bigger picking basket', what: 'Every puzzle brings home one more of each crop', art: 'f_crate', price: 280 },
+  { id: 'sails', name: 'New windmill sails', what: 'Grinds faster and holds 10 flour', art: 'mill1', price: 300 },
+  { id: 'pen', name: "Gertrude's deluxe pen", what: 'Fills faster and holds more', art: 'goats1', price: 350 },
   { id: 'board', name: 'Bigger order board', what: 'A fourth customer can wait at the café', art: 'f_ticket', price: 300 },
   { id: 'menu', name: 'Fancy chalkboard menu', what: 'Every order pays 25% more', art: 'f_cornbread', price: 400 },
 ];
 /** Orders served before each townsfolk recipe arrives. */
 export const GIFTED: [number, string, string][] = [[4, 'crumble', 'granny'], [6, 'empanadas', ''], [9, 'cake', 'chef']];
 export const ORDERS_PER_STAR = 3;
+/** Prizes from the whole town, in between the recipes. After the last one they keep coming, every 6 orders. */
+export interface Prize { coins?: number; gold?: number; spatula?: number; mitt?: number; ball?: number; label: string; art: string }
+export const TRACK: [number, Prize][] = [
+  [2, { spatula: 1, label: '1 spatula', art: 'i_spatula' }], [12, { gold: 1, label: '1 golden egg', art: 'i_gold' }], [15, { ball: 1, label: '1 tennis ball', art: 'i_ball' }],
+  [18, { mitt: 1, label: '1 oven mitt', art: 'i_mitt' }], [24, { coins: 250, label: '250 coins', art: 'i_coin' }],
+];
+export const ENCORE: Prize[] = [{ coins: 60, spatula: 1, label: '1 spatula + 60 coins', art: 'i_spatula' }, { coins: 60, mitt: 1, label: '1 oven mitt + 60 coins', art: 'i_mitt' }, { coins: 60, ball: 1, label: '1 tennis ball + 60 coins', art: 'i_ball' }];
+/** Serve this many in a day to ring the Supper Bell. */
+export const BELL = 3, BELL_COINS = 75;
+/** A customer grows a heart at each of these many visits. */
+export const PAL_AT = [2, 5, 9], PAL_COINS = [40, 80, 150];
+/** A recipe earns a star at each of these many times cooked. Each star adds 10% to what it pays. */
+export const SKILL_AT = [3, 7, 15];
+/** Order sizes: quick bite, regular, big. How long the hot tip lasts, in minutes. */
+export const SIZES = [{ name: 'Quick bite', tip: 20 }, { name: '', tip: 60 }, { name: 'Big order', tip: 180 }];

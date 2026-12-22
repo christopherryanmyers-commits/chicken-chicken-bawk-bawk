@@ -1,0 +1,40 @@
+# Build rules
+
+Each rule has the mistake behind it and, where there is one, the test that guards it.
+
+## Saving
+1. **Save first, animate second.** A reward is saved in the same instant its cost is paid, before any animation, story or wait. *Closing the game mid-build used to lose recipes, groceries, even the second letter piece.* New job rewards go in `src/systems/progress.ts`. Tests: "closing the game…".
+2. **Repair on load.** If a finished job owes something, `owed()` hands it over on the next visit.
+3. **Never trust a stored save.** New fields need a default in `fresh()`; `heal()` fills in anything missing or damaged.
+4. **Phone clocks move backwards.** Any timer must cope with a start time in the future. Note the day when a daily puzzle starts, not when it ends.
+
+## Scenes and popups
+5. **Reset every flag in `create()`.** Phaser reuses scene objects. *Leaving mid-action used to disable decorations until a reload.*
+6. **A finished puzzle closes its own questions.** *"Leave?" could stay open after a win and cost a heart.*
+7. **Close popups by their own handle,** never `document.querySelector('.veil')`.
+8. **No dead ends.** Every popup, closed any way at all, must leave her somewhere she can play. Closing with the X does the same follow-up as the button.
+9. **Kill endless animations with the thing they animate** (only the endless ones: code may be waiting for the others to finish), and never put one on a button: a moving target is hard to tap.
+
+## Words and pictures
+10. **Words never cover what they explain, and nothing ever covers the words.** Pass a `look` to `playStory`/`talk`. Layering counts: *Kitchen Rush drew its cards over the instructions.* Tests: "every farm job…", "every how-to…", at three sizes.
+11. **No pop-up messages over live play.** Timed puzzles answer next to the thing she tapped. Messages wait while somebody is talking.
+12. **Look at real screenshots at 844x390 and 667x375.** Tests passed while the instructions were unreadable. 1rem is about 8 points on a phone, so words she acts on are 1.2rem or bigger.
+13. **She plays muted.** Every sound needs words or a picture too.
+
+## Touch
+14. **Nothing she swipes goes in the top 30 points.** That strip belongs to the iPhone. Use `edgeTop()`.
+15. **Handle being interrupted.** Listen for `interrupted`: drop the drag, stop the clock. Handle `relayout` in every scene.
+
+## Café and economy
+16. **Every puzzle serves a goal she can see.** Orders say what is missing, puzzles bring exactly that, and the win offers to serve it. *Random orders and unrelated drops felt pointless.*
+17. **Always a next thing.** Serving moves the star, the next town prize, a customer's hearts and the Supper Bell.
+18. **Reward being quick, never punish being slow.** Tips cool off; customers never leave; time away never costs a tip.
+19. **Coins never replace puzzles.** Groceries cost more than the dish pays and are limited per day. *Buying cornbread groceries used to turn a profit.* Tests: "the economy cannot be cheated".
+20. **The loop never runs dry.** There is always a puzzle that gives ingredients, even after the last level.
+
+## Testing and publishing
+21. Run `npm test`, `npm run build`, then `npm run smoke`. After changing puzzles, run `npm run sim`.
+22. Tests open `./`, never `/`: the live game sits in a subfolder. `LIVE=<address> npm run smoke` tests the published copy.
+23. After restarting a scene in a test, wait for its `create` event. Otherwise the test runs on the old one.
+24. In tests, a tap can register a moment after `tap()` returns. Wait for what should appear; never check once with `isVisible()`.
+25. Before publishing, check that a save from the previous version still loads.

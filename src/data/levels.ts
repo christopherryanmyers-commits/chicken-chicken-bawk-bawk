@@ -1,4 +1,5 @@
 import type { LevelDef } from '../match/engine';
+import { TILE_ING, type Ing } from './cafe';
 // colors: 0 egg, 1 corn, 2 apple, 3 carrot, 4 beet, 5 mitten
 export const LEVELS: LevelDef[] = [
   { id: 1, moves: 28, colors: 5, goals: [{ kind: 'color', color: 0, n: 40 }], intro: 'match3',
@@ -71,4 +72,18 @@ export function dailyLevel(day: number): LevelDef {
     goals: [...src.goals.filter(g => g.kind !== 'color').map(g => ({ ...g })), { kind: 'color', color: a, n: 18 } as const] };
   if (l.goals.length === 1) l.goals.push({ kind: 'color', color: b, n: 18 });
   return fixGoals(l);
+}
+
+/** Open boards for harvest puzzles: quick, friendly, and mostly about collecting. */
+const FIELDS = [
+  ['........', '........', '........', '........', '........', '........', '........', '........'],
+  [' ...... ', '........', '........', '........', '........', '........', '........', ' ...... '],
+  ['........', '........', '........', '...cc...', '..c..c..', '........', '........', '........'],
+  ['...  ...', '........', '........', '........', '........', '........', '........', '...  ...'],
+  ['........', '........', '.s....s.', '..s..s..', '..s..s..', '.s....s.', '........', '........'],
+];
+/** A puzzle grown from a shopping list: the crops an order is missing are the crops to collect. */
+export function harvestLevel(miss: Ing[], seed: number): LevelDef {
+  const want = miss.map(i => TILE_ING.indexOf(i)).filter(c => c >= 0).slice(0, 2); for (let c = seed % 5; want.length < 2; c = (c + 1) % 5) if (!want.includes(c)) want.push(c);
+  return { id: 2000 + seed, moves: 19, colors: 5, map: FIELDS[seed % FIELDS.length], goals: want.map(color => ({ kind: 'color', color, n: 30 } as const)) };
 }

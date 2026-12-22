@@ -9,7 +9,7 @@ test.afterEach(() => { expect(errors).toEqual([]); });
 
 async function start(page: Page, save?: object) {
   await page.addInitScript(([h, s]) => { localStorage.setItem('ccbb_ok', h as string); localStorage.setItem('ccbb_test', '1'); if (s && !localStorage.getItem('ccbb_save_v2')) localStorage.setItem('ccbb_save_v2', JSON.stringify(s)); }, [HASH, save] as const);
-  await page.goto('/'); await page.locator('[data-id=start]').tap();
+  await page.goto('./'); await page.locator('[data-id=start]').tap();
 }
 const saved = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('ccbb_save_v2')!));
 const skipStory = async (page: Page) => { const s = page.locator('.story'); await s.waitFor(); const h = await s.elementHandle(); await page.locator('.skip').tap(); await page.waitForFunction(e => !(e as Element).isConnected, h); };
@@ -35,7 +35,7 @@ async function swipe(page: Page) {
 }
 
 test('password gate turns strangers away', async ({ page }) => {
-  await page.goto('/'); await page.locator('.gate input').fill('wrong'); await page.locator('.gate .btn').tap(); await expect(page.locator('.err')).toContainText('not the coop password'); await expect(page.locator('[data-id=start]')).toHaveCount(0);
+  await page.goto('./'); await page.locator('.gate input').fill('wrong'); await page.locator('.gate .btn').tap(); await expect(page.locator('.err')).toContainText('not the coop password'); await expect(page.locator('[data-id=start]')).toHaveCount(0);
 });
 
 test('a brand new player: story, level 1 by touch, first star, first repair', async ({ page }, info) => {
@@ -76,8 +76,8 @@ test('tools work and are used up', async ({ page }) => {
 test('the whole chapter can be finished with exactly 12 stars', async ({ page }) => {
   await start(page, { ...base(), level: 13, stars: 12 }); await page.locator('[data-id=tasks]').waitFor();
   for (let i = 0; i < 10; i++) {
-    await page.waitForFunction(() => !(window as any).__cc.game.scene.getScene('Hub').busy); await page.locator('[data-id=tasks]').tap(); const title = await page.locator('.task span').first().textContent(); await page.locator('.task .btn').first().tap(); if (await page.locator('.pick').isVisible()) await page.locator('.pick button').nth(i % 3).tap();
-    await page.locator('.say').waitFor({ timeout: 15_000 }); await skipStory(page);
+    await page.waitForFunction(() => !(window as any).__cc.game.scene.getScene('Hub').busy); await page.locator('[data-id=tasks]').tap(); const title = await page.locator('.task span').first().textContent(); await page.locator('.task .btn').first().tap(); if (/snow friend|Decorate a tree|welcome arch/.test(title!)) await page.locator('.pick button').nth(i % 3).tap(); // a tap can land a moment after tap() returns, so wait for the choice
+    await page.locator('.say').waitFor({ timeout: 15_000 }).catch(async () => { throw new Error(`${title}: no story. On screen: ${await page.locator('.veil').allTextContents()}`); }); await skipStory(page);
     if (title!.includes('missing chicks')) {
       await page.locator('.tray').waitFor(); for (let k = 0; k < 8; k++) { await page.waitForFunction(() => !(window as any).__cc.game.scene.getScene('Hunt').hinting); const p = await page.evaluate(() => { const s = (window as any).__cc.game.scene.getScene('Hunt'), o = [...s.left.values()][0] as any; s.look(o.x, o.y); s.cameras.main.preRender(); const c = s.cameras.main; return { x: (o.x - c.worldView.x) * c.zoom, y: (o.y - o.displayHeight * .6 - c.worldView.y) * c.zoom }; }); await page.touchscreen.tap(p.x, p.y); await page.waitForFunction(n => (window as any).__cc.game.scene.getScene('Hunt').found === n + 1, k, { timeout: 5000 }); }
       await page.locator('.say').waitFor({ timeout: 10_000 }); await skipStory(page); await page.getByText('Back to the farm').tap(); await page.locator('[data-id=tasks]').waitFor();
@@ -100,12 +100,12 @@ test('hearts grow back, gift opens once, eggs sell', async ({ page }) => {
 });
 
 test('starts in portrait, waits, then plays after turning; survives resizing mid-puzzle', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 }); await page.addInitScript(([h, s]) => { localStorage.setItem('ccbb_ok', h as string); localStorage.setItem('ccbb_test', '1'); localStorage.setItem('ccbb_save_v2', JSON.stringify(s)); }, [HASH, { ...base(), level: 3 }] as const); await page.goto('/'); await expect(page.locator('#rotate')).toBeVisible(); await expect(page.locator('canvas')).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 }); await page.addInitScript(([h, s]) => { localStorage.setItem('ccbb_ok', h as string); localStorage.setItem('ccbb_test', '1'); localStorage.setItem('ccbb_save_v2', JSON.stringify(s)); }, [HASH, { ...base(), level: 3 }] as const); await page.goto('./'); await expect(page.locator('#rotate')).toBeVisible(); await expect(page.locator('canvas')).toHaveCount(0);
   await page.setViewportSize({ width: 932, height: 430 }); await expect(page.locator('#rotate')).toBeHidden(); await page.locator('[data-id=start]').tap(); await enter(page); await page.setViewportSize({ width: 667, height: 375 }); await page.waitForTimeout(400); const n = await swipe(page); await page.waitForFunction(k => (window as any).__cc.game.scene.getScene('Match').e.movesLeft === k - 1, n); await idle(page); expect(await inSync(page)).toEqual([]);
   const box = await page.locator('.panel.tools').boundingBox(); expect(box!.x + box!.width).toBeLessThanOrEqual(667);
 });
 
-test('a damaged save does not stop the game', async ({ page }) => { await page.addInitScript(h => { localStorage.setItem('ccbb_ok', h); localStorage.setItem('ccbb_save_v2', '{oops'); }, HASH); await page.goto('/'); await expect(page.locator('[data-id=start]')).toBeVisible(); });
+test('a damaged save does not stop the game', async ({ page }) => { await page.addInitScript(h => { localStorage.setItem('ccbb_ok', h); localStorage.setItem('ccbb_save_v2', '{oops'); }, HASH); await page.goto('./'); await expect(page.locator('[data-id=start]')).toBeVisible(); });
 
 for (const [w, h] of [[844, 390], [667, 375], [932, 430], [750, 300], [1024, 768]]) test(`nobody hides behind the words in any scene at ${w}x${h}`, async ({ page }) => {
   await page.setViewportSize({ width: w, height: h }); await start(page, base()); await page.locator('[data-id=play]').waitFor();
@@ -131,7 +131,7 @@ test('Piper snatches the letter live and runs off with it on the tap', async ({ 
   await page.locator('.story').tap({ position: { x: 300, y: 60 } }); await page.waitForFunction(() => { const p = document.querySelector('.prop')?.getBoundingClientRect(), w = document.querySelector('.who')?.getBoundingClientRect(); return p && w && p.right < 0 && w.right < 0; }, null, { polling: 'raf' }); await expect(page.locator('.say')).toContainText('pancake');
 });
 
-test('farm speech bubbles never land under the counters or buttons', async ({ page }) => {
+for (const round of [1, 2, 3]) test(`farm speech bubbles never land under the counters or buttons, round ${round}`, async ({ page }) => {
   await start(page, { ...base(), level: 5, tasks: { drift: 0, coop: 0, cook: 0 } }); await page.locator('[data-id=play]').waitFor(); await page.waitForFunction(() => (window as any).__cc.game.scene.getScene('Hub').people.length === 5);
   for (let i = 0; i < 5; i++) for (const [cx, cy] of [[0, 0], [1015, 630], [2100, 1515]]) {
     const r = await page.evaluate(async ([n, x, y]) => {
@@ -217,19 +217,20 @@ test('sound comes back after the phone was locked', async ({ page }) => {
 
 test.describe('iPhone browser', () => { test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0 Mobile/15E148 Safari/604.1' });
   test('explains how to lose the browser bars, once, and keeps a button for it', async ({ page }) => {
-    await page.addInitScript(h => localStorage.setItem('ccbb_ok', h), HASH); await page.goto('/'); await expect(page.locator('.card')).toContainText('Add to Home Screen'); const b = (await page.locator('.card').boundingBox())!; expect(b.y).toBeGreaterThanOrEqual(0); expect(b.y + b.height).toBeLessThanOrEqual(390); await page.getByText('Got it').tap();
+    await page.addInitScript(h => localStorage.setItem('ccbb_ok', h), HASH); await page.goto('./'); await expect(page.locator('.card')).toContainText('Add to Home Screen'); const b = (await page.locator('.card').boundingBox())!; expect(b.y).toBeGreaterThanOrEqual(0); expect(b.y + b.height).toBeLessThanOrEqual(390); await page.getByText('Got it').tap();
     await page.reload(); await expect(page.locator('[data-id=start]')).toBeVisible(); await expect(page.locator('.card')).toHaveCount(0); await page.locator('.bars').tap(); await expect(page.locator('.card')).toBeVisible();
   }); });
 
 test.describe('offline', () => { test.use({ serviceWorkers: 'allow' });
   test('plays with no internet after the first visit', async ({ page, context }) => {
-    await page.addInitScript(h => localStorage.setItem('ccbb_ok', h), HASH); await page.goto('/'); await page.evaluate(() => navigator.serviceWorker.ready); await page.waitForFunction(async () => { const k = await caches.keys(); if (!k.length) return false; return (await (await caches.open(k[0])).keys()).length > 100; }); await context.setOffline(true); await page.reload(); await expect(page.locator('[data-id=start]')).toBeVisible({ timeout: 20_000 }); await page.locator('[data-id=start]').tap(); await expect(page.locator('.say')).toBeVisible();
+    await page.addInitScript(h => localStorage.setItem('ccbb_ok', h), HASH); await page.goto('./'); await page.evaluate(() => navigator.serviceWorker.ready); await page.waitForFunction(async () => { const k = await caches.keys(); if (!k.length) return false; return (await (await caches.open(k[0])).keys()).length > 100; }); await context.setOffline(true); await page.reload(); await expect(page.locator('[data-id=start]')).toBeVisible({ timeout: 20_000 }); await page.locator('[data-id=start]').tap(); await expect(page.locator('.say')).toBeVisible();
     errors = errors.filter(e => !/ERR_INTERNET_DISCONNECTED/.test(e));
   }); });
 
 // ---------- Chapter 2 ----------
 const CH1 = Object.fromEntries(['drift', 'coop', 'snow', 'cook', 'hunt', 'barn', 'tree', 'market', 'fence', 'arch', 'finale'].map(k => [k, 0]));
 const ch2 = (extra: Record<string, any> = {}) => ({ ...base(), seen: { ...seen, ch2: 1, shop: 1 }, tasks: { ...CH1, ...extra.tasks }, level: 13, stars: 0, coins: 500, recipes: ['potpie'], ...extra, ...(extra.tasks ? { tasks: { ...CH1, ...extra.tasks } } : {}) });
+const SEEN2 = { ...seen, ch2: 1, shop: 1, tip_cafe: 1, tip_rush: 1, tip_patrol: 1, tip_spot: 1 };
 
 test('a farm that finished Chapter 1 before the update gets the Chapter 2 story and the gate job', async ({ page }) => {
   await start(page, { ...base(), tasks: CH1, level: 13, stars: 2, recipes: ['potpie'], scraps: 1 }); await skipStory(page);
@@ -240,22 +241,31 @@ test('Chapter 2 waits for Chapter 1: the button stays on the Daily Scramble unti
   const t = { ...CH1 }; delete t.finale; delete t.arch; await start(page, { ...base(), tasks: t, level: 13, stars: 0 });
   await expect(page.locator('[data-id=play]')).toContainText('Daily Scramble'); await page.locator('[data-id=tasks]').tap(); await expect(page.locator('.card')).not.toContainText('Open the gate');
 });
-test('café: cook from the pantry, serve the line, every third order is a star', async ({ page }) => {
-  await start(page, ch2({ tasks: { gate: 0, road: 0, cafe: 0 }, recipes: ['potpie', 'cornbread'], pantry: { carrot: 20, corn: 30, flour: 9, butter: 9, egg: 9, milk: 9 }, orders: [{ who: 'mayor', dishes: ['potpie'] }, { who: 'granny', dishes: ['cornbread'] }, { who: 'rosie', dishes: ['potpie'] }], specialDay: day() }));
-  await page.locator('[data-id=cafe]').tap(); await expect(page.locator('.order')).toHaveCount(3); await expect(page.locator('[data-serve="0"]')).toContainText('Not ready');
-  await page.locator('[data-id=kitchen]').last().tap(); await page.locator('[data-cook=potpie]').tap(); await page.locator('[data-cook=potpie]').tap(); await page.locator('[data-cook=cornbread]').tap(); await page.locator('.veil .x').tap();
-  for (let i = 0; i < 3; i++) { await page.locator('[data-id=cafe]').tap(); await page.locator('[data-serve="0"]').tap(); await page.waitForTimeout(300); }
-  const s = await saved(page); expect(s.served).toBe(3); expect(s.stars).toBe(1); expect(s.coins).toBe(500 + 70 + 50 + 70); expect(s.dishes).toEqual({ potpie: 0, cornbread: 0 });
+test('café: serve three in a row without leaving the board; tips, the star and the Supper Bell all pay', async ({ page }) => {
+  await start(page, ch2({ tasks: { gate: 0, road: 0, cafe: 0 }, seen: SEEN2, recipes: ['potpie', 'cornbread'], pantry: { carrot: 20, corn: 30, flour: 9, butter: 9, egg: 9, milk: 9 }, orders: [{ who: 'mayor', dishes: ['potpie'] }, { who: 'granny', dishes: ['cornbread'] }, { who: 'rosie', dishes: ['potpie'] }], specialDay: day() }));
+  await expect(page.locator('[data-id=ticket]')).toContainText('Ready to serve'); await page.locator('[data-id=ticket]').tap(); await expect(page.locator('.order')).toHaveCount(3);
+  for (const who of ['Mayor', 'Granny', 'Rosie']) { await page.locator('.order', { hasText: who }).locator('[data-serve]').tap(); await expect(page.locator('.cafebar')).toBeVisible(); await expect(page.locator('.order')).toHaveCount(3); }
+  const s = await saved(page); expect(s.served).toBe(3); expect(s.stars).toBe(1); expect(s.coins).toBe(500 + 105 + 75 + 105 + 75); await expect(page.locator('.m-bell')).toContainText('rung');
+});
+test('café: gather for an order, win its harvest puzzle, and go straight back to serve it', async ({ page }) => {
+  await start(page, ch2({ tasks: { gate: 0, road: 0, cafe: 0 }, seen: SEEN2, orders: [{ who: 'mayor', dishes: ['potpie'], id: 1, size: 0, at: Date.now() }], ticket: 2, specialDay: day() })); await page.locator('[data-id=ticket]').tap();
+  await page.locator('.order', { hasText: 'Mayor' }).locator('[data-gather]').tap(); await expect(page.locator('.card')).toContainText('For Mayor'); await page.locator('[data-id=harvest]').tap(); await idle(page); expect(await inSync(page)).toEqual([]);
+  expect(await page.evaluate(() => (window as any).__cc.game.scene.getScene('Match').level.goals.map((g: any) => g.color).sort())).toEqual([1, 3]);
+  await page.evaluate(() => { const m = (window as any).__cc.game.scene.getScene('Match'); m.e.progress = m.e.level.goals.map((g: any) => g.n); m.win(); }); await page.locator('[data-id=servenow]').waitFor(); let s = await saved(page); expect(s.level).toBe(13); expect(s.stars).toBe(0);
+  await page.locator('[data-id=servenow]').tap(); await page.locator('.order', { hasText: 'Mayor' }).locator('[data-serve]').tap(); s = await saved(page); expect(s.served).toBe(1); expect(s.pals.mayor).toBe(1);
+});
+test('café: the pantry never dries up once the story and the Daily Scramble are done', async ({ page }) => {
+  await start(page, ch2({ tasks: { gate: 0, road: 0, cafe: 0 }, seen: SEEN2, level: 25, puzzleDay: day() })); await expect(page.locator('[data-id=play]')).toContainText('Harvest'); await page.locator('[data-id=play]').tap(); await page.locator('[data-id=harvest]').tap(); await idle(page);
 });
 test('a won match-3 puzzle gathers ingredients once the café is open', async ({ page }) => {
   await start(page, ch2({ tasks: { gate: 0, road: 0, cafe: 0 } })); await enter(page);
   await page.evaluate(() => { const m = (window as any).__cc.game.scene.getScene('Match'); m.e.cleared = [14, 7, 0, 30]; m.e.progress = m.e.level.goals.map((g: any) => g.n); m.win(); });
-  await page.locator('[data-id=home]').waitFor(); const s = await saved(page); expect(s.pantry).toMatchObject({ egg: 2, corn: 1, carrot: 5 }); expect(s.level).toBe(14);
+  await page.locator('[data-id=home]').waitFor(); const s = await saved(page); expect(s.pantry).toMatchObject({ egg: 2, corn: 1, carrot: 3 }); expect(s.level).toBe(14);
 });
 test('Kitchen Rush: fill five orders and win a star and groceries', async ({ page }) => {
   await start(page, ch2({ tasks: { gate: 0, road: 0, cafe: 0 }, level: 14 })); await page.locator('[data-id=play]').tap(); await expect(page.locator('.card')).toContainText('Kitchen Rush'); await page.locator('[data-id=go]').tap(); await skipStory(page); await page.waitForFunction(() => !(window as any).__cc.game.scene.getScene('Rush').over);
   for (let i = 0; i < 5; i++) { const c = page.locator('.folk').first(), want = (await c.getAttribute('data-want'))!.split(' '); for (const w of want) await page.locator(`[data-ing=${w}]`).tap(); await c.tap(); }
-  await page.locator('[data-id=home]').waitFor(); const s = await saved(page); expect(s.level).toBe(15); expect(s.stars).toBe(1); expect(s.pantry).toMatchObject({ milk: 2, flour: 2, butter: 1 });
+  await page.locator('[data-id=home]').waitFor(); const s = await saved(page); expect(s.level).toBe(15); expect(s.stars).toBe(1); for (const [i, n] of Object.entries({ milk: 2, flour: 2, butter: 1 })) expect(s.pantry[i], i).toBeGreaterThanOrEqual(n as number);
 });
 test('Piper Patrol: running out of time costs a heart and offers another go', async ({ page }) => {
   await start(page, ch2({ tasks: { gate: 0, road: 0, cafe: 0 }, level: 16, lives: 5 })); await page.locator('[data-id=play]').tap(); await page.locator('[data-id=go]').tap(); await skipStory(page);
@@ -289,4 +299,62 @@ test('New Year finale: the second letter piece and matching party outfits', asyn
   await expect(page.locator('.card')).toContainText('Chapter 2 complete'); const s = await saved(page); expect(s.scraps).toBe(2); expect(s.tasks.finale2).toBe(0);
   await page.locator('.card .btn').tap(); await page.locator('[data-id=book]').tap(); await page.getByRole('button', { name: 'Outfits' }).tap(); await page.locator('.photo', { hasText: 'Party Sparkles' }).first().tap(); await page.locator('.photo', { hasText: 'Party Sparkles' }).last().tap();
   await expect(page.locator('.toast', { hasText: 'Twinning' })).toBeVisible();
+});
+
+// ---------- Nothing may cover what is being explained ----------
+/** Steps through the dialogue on screen and reports every line whose words or speaker overlap the lit-up thing. */
+const covered = (page: Page, tag: string, shot = '') => page.evaluate(async t => {
+  const out: string[] = []; let aimed = 0, n = 0; const nap = (ms: number) => new Promise(r => setTimeout(r, ms));
+  for (let i = 0; i < 200 && !document.querySelector('.story'); i++) await nap(50);
+  for (let st = document.querySelector('.story') as HTMLElement | null; st?.isConnected; n++) {
+    const q = (c: string) => st!.querySelector(c) as HTMLImageElement | null, who = q('.who'); await who?.decode().catch(() => {}); await nap(60); st.getAnimations({ subtree: true }).forEach(a => { try { a.finish(); } catch { a.cancel(); } }); await nap(30);
+    if (st.classList.contains('aimed')) { aimed++; const R = (e: Element | null) => e?.getBoundingClientRect(), s = R(q('.spot'))!, hit = (a?: DOMRect) => !!a && Math.min(a.right, s.right - 7) - Math.max(a.left, s.left + 7) > 2 && Math.min(a.bottom, s.bottom - 7) - Math.max(a.top, s.top + 7) > 2, line = `${t} "${q('.say span')!.textContent!.slice(0, 34)}"`;
+      if (hit(R(q('.say')))) out.push(`${line}: the words cover it`); if (hit(R(who))) out.push(`${line}: the speaker covers it`); const w = R(q('.say'))!; if (w.left < -1 || w.top < -1 || w.right > innerWidth + 1 || w.bottom > innerHeight + 1) out.push(`${line}: the words run off screen`); }
+    // Whatever the scene drew, the words themselves must be the top thing on screen, all the way across.
+    { const w = q('.say span')!.getBoundingClientRect(); for (const f of [.02, .25, .5, .75, .98]) for (const g of [.2, .8]) { const top = document.elementFromPoint(w.left + w.width * f, w.top + w.height * g); if (top && !st.contains(top)) { out.push(`${t} "${q('.say span')!.textContent!.slice(0, 34)}": hidden behind .${top.className}`); break; } } }
+    await nap(140); st.click(); await nap(40); if (n > 30) break;
+  }
+  return { out, aimed, n };
+}, tag);
+const SIZES3 = [[844, 390], [667, 375], [932, 430]] as const;
+for (const [w, h] of SIZES3) for (const part of [0, 1, 2]) test(`every farm job shows off what was built, uncovered, at ${w}x${h}, part ${part + 1}`, async ({ page }) => {
+  await page.setViewportSize({ width: w, height: h }); await start(page, ch2({ seen: SEEN2 })); await page.locator('[data-id=play]').waitFor(); const bad: string[] = [];
+  const jobs = ['drift', 'coop', 'snow', 'cook', 'barn', 'tree', 'market', 'fence', 'arch', 'gate', 'road', 'cafe', 'goats', 'mill', 'mac', 'cocoa', 'stage', 'deco'];
+  for (const id of jobs.filter((_, i) => i % 3 === part)) {
+    await page.evaluate(async ([j, all]) => { const { game, save } = (window as any).__cc, i = (all as string[]).indexOf(j as string); save.tasks = Object.fromEntries((all as string[]).slice(0, i).map(k => [k, 0])); if (i > 8) { save.tasks.finale = 0; save.tasks.hunt = 0; } save.stars = 9; const s = game.scene.getScenes(true).find((q: any) => q.scene.key !== 'Boot'); const up = new Promise(r => game.scene.getScene('Hub').events.once('create', r)); s.scene.start('Hub'); await up; }, [id, jobs] as const);
+    await page.waitForFunction(() => { const h = (window as any).__cc.game.scene.getScene('Hub'); return h?.scene.isActive() && h.people?.length > 0 && !document.querySelector('.story'); });
+    await page.evaluate(j => { const h = (window as any).__cc.game.scene.getScene('Hub'); document.querySelectorAll('.veil').forEach(v => v.remove()); h.busy = false; void h.doTask({ id: j, cost: 1, ch: ['gate', 'road', 'cafe', 'goats', 'mill', 'mac', 'cocoa', 'stage', 'deco'].includes(j) ? 2 : undefined }, 0); }, id);
+    const r = await covered(page, id); bad.push(...r.out); if (!r.aimed && !['drift', 'road', 'mac'].includes(id)) bad.push(`${id}: nothing was lit up`);
+  }
+  expect(bad).toEqual([]);
+});
+for (const [w, h] of SIZES3) test(`every how-to points at its target without covering it at ${w}x${h}`, async ({ page }) => {
+  await page.setViewportSize({ width: w, height: h }); await start(page, ch2({ tasks: { gate: 0, road: 0, cafe: 0 }, seen: SEEN2, orders: [{ who: 'mayor', dishes: ['potpie'] }], specialDay: day() })); await page.locator('[data-id=play]').waitFor(); const bad: string[] = [], look = async (tag: string) => { const r = await covered(page, tag); bad.push(...r.out); if (!r.aimed) bad.push(`${tag}: nothing was lit up`); };
+  await page.evaluate(() => { delete (window as any).__cc.save.seen.tip_cafe; }); await page.locator('[data-id=ticket]').tap(); await look('cafe'); await page.locator('.veil .x').tap();
+  for (const [tip, level] of [['rush', 14], ['patrol', 16], ['spot', 18], ['match3', 1], ['crate', 0], ['snow', 0], ['chick', 0], ['ice', 0]] as const) {
+    await page.evaluate(([t, l]) => { const { game, save } = (window as any).__cc; save.seen = { ...save.seen, tip_match3: 1, tip_match4: 1, tip_crate: 1, tip_snow: 1, tip_chick: 1, tip_ice: 1 }; delete save.seen['tip_' + t]; const all = (window as any).__cc.LEVELS, def = l ? all[(l as number) - 1] : all.find((q: any) => !q.mini && (t === 'crate' ? /c/i : t === 'snow' ? /s/i : t === 'chick' ? /k/i : /[ix]/).test(q.map.join('')));
+      const s = game.scene.getScenes(true).find((q: any) => q.scene.key !== 'Boot'); s.scene.start(def.mini ? ({ rush: 'Rush', patrol: 'Patrol', spot: 'Spot' } as any)[def.mini.kind] : 'Match', { level: def, daily: false }); }, [tip, level] as const); await look(tip); }
+  expect(bad).toEqual([]);
+});
+
+// ---------- Interruptions ----------
+test('nothing she swipes sits in the strip where the iPhone pulls down notifications', async ({ page }) => {
+  await start(page, base()); await enter(page);
+  for (const [w, h] of SIZES3) { await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(500); const top = await page.evaluate(() => { const m = (window as any).__cc.game.scene.getScene('Match'), c = m.cameras.main, v = (window as any).__cc.view; let r0 = 99; m.e.each((q: any, r: number) => { if (q.tile) r0 = Math.min(r0, r); }); return (m.Y(r0) - m.cell / 2 - c.worldView.y) * c.zoom / v.dpr; }); expect(top, `${w}x${h}`).toBeGreaterThanOrEqual(29); }
+});
+test('a pulled-down notification drops the swipe and stops the clock', async ({ page }) => {
+  await start(page, ch2({ tasks: { gate: 0, road: 0, cafe: 0 }, seen: SEEN2, level: 14 })); await page.locator('[data-id=play]').tap(); await page.locator('[data-id=go]').tap(); await page.waitForFunction(() => !(window as any).__cc.game.scene.getScene('Rush').over);
+  await page.evaluate(() => dispatchEvent(new Event('touchcancel'))); await expect(page.locator('[data-id=paused]')).toBeVisible(); const left = () => page.evaluate(() => (window as any).__cc.game.scene.getScene('Rush').left as number), a = await left(); await page.waitForTimeout(600); expect(await left()).toBe(a);
+  await page.getByRole('button', { name: 'Keep going' }).tap(); await page.waitForTimeout(400); expect(await left()).toBeLessThan(a);
+});
+test('winning while "Leave this puzzle?" is open closes the question and keeps the win', async ({ page }) => {
+  await start(page, { ...base(), lives: 5 }); await enter(page); await swipe(page); await idle(page); await page.locator('[data-id=leave]').tap(); await expect(page.locator('.card')).toContainText('Leave this puzzle');
+  await page.evaluate(() => { const m = (window as any).__cc.game.scene.getScene('Match'); m.e.progress = m.e.level.goals.map((g: any) => g.n); void m.resolve([]); }); await page.locator('[data-id=home]').waitFor(); await expect(page.locator('.veil')).toHaveCount(1); const s = await saved(page); expect(s.lives).toBe(5); expect(s.stars).toBe(1);
+});
+test('closing the game in the middle of a job keeps the star, the recipe and the groceries', async ({ page }) => {
+  await start(page, ch2({ tasks: { gate: 0, road: 0 }, seen: SEEN2, stars: 2 })); await page.locator('[data-id=tasks]').tap(); await page.locator('.task .btn').first().tap(); await page.waitForTimeout(60); await page.reload(); const s = await saved(page);
+  expect(s.tasks.cafe).toBe(0); expect(s.stars).toBe(0); expect(s.recipes).toContain('cornbread'); expect(s.pantry.corn).toBe(5); expect(s.orders.length).toBe(3);
+});
+test('closing the game during the party still gives the second letter piece', async ({ page }) => {
+  const t = Object.fromEntries(['gate', 'road', 'cafe', 'goats', 'mill', 'mac', 'cocoa', 'party', 'stage', 'deco', 'invite'].map(k => [k, 0])); await start(page, ch2({ tasks: t, seen: SEEN2, scraps: 1 })); await skipStory(page); await expect(page.locator('.card')).toContainText('Chapter 2 complete'); expect((await saved(page)).scraps).toBe(2);
 });

@@ -1,11 +1,12 @@
 // Chapter 2's other kinds of puzzle: Kitchen Rush, Piper Patrol and Spot the Difference.
 // Each one is timed, wins a star and ingredients like a match-3 level, and costs a heart if time runs out.
 import Phaser from 'phaser';
-import { achieve, button, clearUi, el, heartsPopup, img, playStory, popup, root, setHud, toast } from '../ui/ui';
+import { achieve, button, clearUi, el, img, popup, rectOf, root, setHud, talk, type Look } from '../ui/ui';
 import { H, bubble, fitCamera, tween, view, wait } from '../systems/view';
-import { bump, flush, loseLife, once, save, tickLives } from '../systems/save';
+import { bump, flush, loseLife, once, save } from '../systems/save';
 import { sfx } from '../systems/audio';
-import { receive } from '../systems/cafe';
+import { canFill, delivery, focus, plus, receive } from '../systems/cafe';
+import { bagIcons, folk } from '../ui/cafe';
 import { FOLKS, INGS, type Ing } from '../data/cafe';
 import { TIPS } from '../data/story';
 import type { LevelDef } from '../match/engine';
@@ -13,50 +14,62 @@ import type { LevelDef } from '../match/engine';
 const pick = <T,>(a: T[]): T => a[Math.floor(Math.random() * a.length)];
 
 abstract class Mini extends Phaser.Scene {
-  protected level!: LevelDef; protected left = 0; protected over = true; protected got = 0; protected modal = false; private clock!: HTMLElement; private count!: HTMLElement;
+  protected level!: LevelDef; protected left = 0; protected over = true; protected got = 0; protected modal = false; private started = false; private W0 = 0; private clock!: HTMLElement; private count!: HTMLElement;
   protected get goal(): number { return this.level.mini!.n; }
   /** Background, banner, leave button, then the how-to the first time, then go. */
   protected begin(level: LevelDef, kind: string, banner: string, ...extra: (HTMLElement | null)[]): void {
-    this.level = level; this.left = level.mini!.time * 1000; this.over = true; this.got = 0; this.modal = false; clearUi(); fitCamera(this); this.cameras.main.centerOn(view.W / 2, H / 2);
+    this.level = level; this.left = level.mini!.time * 1000; this.over = true; this.got = 0; this.modal = false; this.started = false; this.W0 = view.W; clearUi(); this.fit();
+    const fit = () => this.fit(), stop = () => this.pause(); this.game.events.on('relayout', fit); this.game.events.on('interrupted', stop); this.events.once('shutdown', () => { this.game.events.off('relayout', fit); this.game.events.off('interrupted', stop); });
     this.clock = el('b', 'clock', ''); this.count = el('b', '', ''); const leave = button('btn plain', () => this.quit(), 'Leave'); leave.dataset.id = 'leave';
     setHud(el('div', 'banner minibar', el('span', '', banner), this.count, this.clock), el('div', 'side l', leave), ...extra); this.draw();
-    void (async () => { if (once(`tip_${kind}`)) await playStory([{ lines: TIPS[kind] }]); await wait(this, 300); this.over = false; this.go(); })();
+    void (async () => { if (once(`tip_${kind}`)) await talk(TIPS[kind], this.about()); await wait(this, 300); this.over = false; this.started = true; this.go(); })();
   }
+  /** What each how-to line is talking about, so the words never cover it. */
+  protected abstract about(): Look;
+  /** The layout is made once, for the screen it started on. If the screen changes, the whole picture is scaled to fit. */
+  private fit(): void { fitCamera(this); const c = this.cameras.main; c.setZoom(view.S * Math.min(1, view.W / this.W0)); c.centerOn(this.W0 / 2, H / 2); }
+  /** Something on screen, in screen pixels. */
+  protected px(x0: number, y0: number, x1: number, y1: number): { left: number; top: number; right: number; bottom: number } { const c = this.cameras.main, k = c.zoom / view.dpr; c.preRender(); return { left: (x0 - c.worldView.x) * k, top: (y0 - c.worldView.y) * k, right: (x1 - c.worldView.x) * k, bottom: (y1 - c.worldView.y) * k }; }
+  /** Notifications, a call, a locked phone: the clock stops until she says so. */
+  private pause(): void { if (this.over || this.modal || !this.started) return; this.modal = true; const p = popup('Paused', { noClose: true }, el('p', '', 'The clock stopped. Take your time.'), button('btn gold', () => { p.close(); this.modal = false; }, 'Keep going')); p.card.dataset.id = 'paused'; }
   protected abstract go(): void;
   protected draw(): void { const s = Math.max(0, Math.ceil(this.left / 1000)); this.clock.textContent = `${s}s`; this.clock.classList.toggle('low', s <= 8); this.count.textContent = `${this.got} / ${this.goal}`; }
   protected score(n = 1): void { this.got = Math.max(0, this.got + n); this.draw(); if (this.got >= this.goal) void this.win(); }
   update(_: number, dt: number): void { if (this.over || this.modal) return; this.left -= Math.min(dt, 100); this.draw(); this.step(dt); if (this.left <= 0) void this.lose(); }
   protected step(_dt: number): void { /* per-frame work for the scene */ }
   private quit(): void {
-    if (this.over && this.got === 0 && this.left === this.level.mini!.time * 1000) { this.scene.start('Hub'); return; }
+    if (!this.started) { this.scene.start('Hub'); return; } if (this.over || this.modal) return;
     this.modal = true; const p = popup('Leave this puzzle?', { close: () => { this.modal = false; } }, img('lana_3', 'hero'), el('p', '', "You'll lose a heart."), el('div', 'row', button('btn', () => { p.close(); this.modal = false; }, 'Keep playing'), button('btn red', () => { p.close(); this.over = true; loseLife(); save.streak = 0; flush(); this.scene.start('Hub'); }, 'Leave')));
   }
   private async win(): Promise<void> {
-    if (this.over) return; this.over = true; const spare = Math.floor(this.left / 1000), coins = 30 + spare, gift = this.level.mini!.gift as Partial<Record<Ing, number>>;
-    save.coins += coins; save.stars++; save.level++; save.streak++; receive(gift); flush(); bump('wins'); sfx.win(); achieve('first'); if (save.streak >= 3) achieve('streak');
+    if (this.over) return; this.over = true; const spare = Math.floor(this.left / 1000), coins = 30 + spare, order = save.tasks.cafe !== undefined ? focus() : undefined, gift = plus(this.level.mini!.gift as Partial<Record<Ing, number>>, order ? delivery(order) : {});
+    save.coins += coins; save.stars++; save.level++; save.streak++; receive(gift); flush(); const full = !!order && canFill(order); bump('wins'); sfx.win(); achieve('first'); if (save.streak >= 3) achieve('streak');
     await wait(this, 700); root().querySelector('.rush')?.remove();
-    const p = popup('You did it!', { noClose: true }, img(pick(['lana_2', 'vanessa_4', 'ryan_4', 'ace_3']), 'hero'), el('div', 'row', el('div', 'goal', img('i_star'), '+1'), el('div', 'goal', img('i_coin'), `+${coins}`), ...Object.entries(gift).map(([i, n]) => el('div', 'goal', img(INGS[i as Ing].art), `+${n}`))),
-      (() => { const b = button('btn gold', () => { p.close(); this.scene.start('Hub', { won: 1 }); }, 'Back to the farm'); b.dataset.id = 'home'; return b; })());
+    const p = popup('You did it!', { noClose: true }, img(pick(['lana_2', 'vanessa_4', 'ryan_4', 'ace_3']), 'hero'), el('div', 'row', el('div', 'goal', img('i_star'), '+1'), el('div', 'goal', img('i_coin'), `+${coins}`), ...bagIcons(gift)), order && full ? el('p', '', `That's everything for ${folk(order).name}!`) : null,
+      el('div', 'row', (() => { const b = button(`btn ${full ? '' : 'gold'}`, () => { p.close(); this.scene.start('Hub', { won: 1 }); }, 'Back to the farm'); b.dataset.id = 'home'; return b; })(), full ? (() => { const b = button('btn gold', () => { p.close(); this.scene.start('Hub', { won: 1, open: 'cafe' }); }, 'Serve it now'); b.dataset.id = 'servenow'; return b; })() : null));
   }
   private async lose(): Promise<void> {
     if (this.over) return; this.over = true; loseLife(); save.streak = 0; flush(); sfx.lose(); await wait(this, 400); root().querySelector('.rush')?.remove();
     const p = popup("Time's up!", { noClose: true }, img('piper_0', 'hero'), el('p', '', `You got ${this.got} of ${this.goal}. ${save.lives ? `You have ${save.lives} ${save.lives > 1 ? 'hearts' : 'heart'} left.` : "You're out of hearts, but a new one grows back every 20 minutes."}`),
-      el('div', 'row', button('btn plain', () => { p.close(); this.scene.start('Hub'); }, 'Back to the farm'), (() => { const b = button('btn gold', () => { p.close(); tickLives(); if (!save.lives) return heartsPopup(() => this.scene.restart({ level: this.level })); this.scene.restart({ level: this.level }); }, 'Try again'); b.dataset.id = 'again'; return b; })()));
+      el('div', 'row', button('btn plain', () => { p.close(); this.scene.start('Hub'); }, 'Back to the farm'), save.lives ? (() => { const b = button('btn gold', () => { p.close(); this.scene.restart({ level: this.level }); }, 'Try again'); b.dataset.id = 'again'; return b; })() : null));
   }
 }
 
 /** Fill orders from the bins before each customer runs out of patience. Built in HTML so the taps are big and crisp. */
 export class Rush extends Mini {
-  private bowl: Ing[] = []; private cards: { who: string; want: Ing[]; t: number; el: HTMLElement; bar: HTMLElement }[] = []; private pool: Ing[] = []; private bowlEl!: HTMLElement; private patience = 16000;
+  private bowl: Ing[] = []; private cards: { who: string; want: Ing[]; t: number; el: HTMLElement; bar: HTMLElement }[] = []; private pool: Ing[] = []; private bowlEl!: HTMLElement; private hintEl!: HTMLElement; private hintT = 0; private patience = 16000;
   constructor() { super('Rush'); }
   create(data: { level: LevelDef }): void {
     const bg = this.add.image(0, 0, 'bg_kitchen').setOrigin(.5); bg.setScale(Math.max(view.W / bg.width, H / bg.height)).setPosition(view.W / 2, H / 2);
     const hard = data.level.mini!.n > 6; this.pool = hard ? ['egg', 'corn', 'apple', 'carrot', 'milk', 'flour', 'cheese', 'butter'] : ['egg', 'corn', 'apple', 'carrot', 'milk', 'flour']; this.patience = hard ? 14000 : 17000; this.bowl = []; this.cards = [];
-    this.bowlEl = el('div', 'bowl'); const people = el('div', 'folks'), bins = el('div', 'bins', ...this.pool.map(i => { const b = button('bin', () => this.drop(i), img(INGS[i].art)); b.dataset.ing = i; b.setAttribute('aria-label', INGS[i].name); return b; }));
+    this.bowlEl = el('div', 'bowl'); this.hintEl = el('div', 'hint', 'Match the pictures on the card'); this.hintT = 0; const people = el('div', 'folks'), bins = el('div', 'bins', ...this.pool.map(i => { const b = button('bin', () => this.drop(i), img(INGS[i].art)); b.dataset.ing = i; b.setAttribute('aria-label', INGS[i].name); return b; }));
     const dump = button('btn plain', () => { this.bowl = []; sfx.swap(); this.drawBowl(); }, 'Dump it'); dump.dataset.id = 'dump';
-    this.begin(data.level, 'rush', 'Kitchen Rush'); root().append(el('div', 'rush', people, el('div', 'row mid', this.bowlEl, dump), bins)); this.drawBowl();
+    this.begin(data.level, 'rush', 'Kitchen Rush'); root().append(el('div', 'rush', people, el('div', 'midwrap', this.hintEl, el('div', 'row mid', this.bowlEl, dump)), bins)); this.drawBowl();
     for (let i = 0; i < 3; i++) this.cards.push(this.customer(people, i)); this.events.once('shutdown', () => root().querySelector('.rush')?.remove());
   }
+  protected about(): Look { return line => rectOf(...[['.folks'], ['.bins', '.bowl'], ['[data-id=dump]']][line])(line); }
+  /** Said right above the bowl: nothing may cover the customers or the bins while the clock runs. */
+  private oops(text: string): void { this.hintEl.textContent = text; this.hintEl.classList.add('on'); this.hintT = 1600; for (const e of [this.bowlEl]) { e.classList.remove('oops'); void e.offsetWidth; e.classList.add('oops'); } }
   protected go(): void { /* customers start losing patience once the clock runs */ }
   private customer(people: HTMLElement, slot: number): Rush['cards'][0] {
     const taken = this.cards.map(c => c.who), f = pick(FOLKS.filter(q => !taken.includes(q.id))), n = this.level.mini!.n > 6 ? 3 : Math.random() < .5 ? 2 : 3, want = Array.from({ length: n }, () => pick(this.pool)).sort();
@@ -64,14 +77,15 @@ export class Rush extends Mini {
     const old = people.children[slot]; if (old) old.replaceWith(card); else people.append(card); card.animate([{ transform: 'translateY(-3rem)', opacity: 0 }, {}], { duration: 300, easing: 'ease-out' });
     return { who: f.id, want, t: this.patience, el: card, bar };
   }
-  private drop(i: Ing): void { if (this.over || this.modal) return; if (this.bowl.length >= 4) { toast('f_pot', "The bowl's full!", 'Serve it, or dump it out'); return; } this.bowl.push(i); sfx.tap(); this.drawBowl(); }
+  private drop(i: Ing): void { if (this.over || this.modal) return; if (this.bowl.length >= 4) { this.oops("The bowl's full! Serve it or dump it out."); return; } this.bowl.push(i); sfx.tap(); this.drawBowl(); }
   private drawBowl(): void { this.bowlEl.replaceChildren(img('f_pot'), ...this.bowl.map(i => img(INGS[i].art))); }
   private serve(slot: number): void {
     if (this.over || this.modal) return; const c = this.cards[slot], people = c.el.parentElement!;
-    if (this.bowl.slice().sort().join() !== c.want.join()) { sfx.tap(); c.el.animate([{ transform: 'translateX(-.5rem)' }, { transform: 'translateX(.5rem)' }, {}], { duration: 220 }); toast(FOLKS.find(f => f.id === c.who)!.art, this.bowl.length ? "That's not what I ordered!" : 'Fill the bowl first!', 'Match the pictures on the card'); return; }
+    if (this.bowl.slice().sort().join() !== c.want.join()) { sfx.tap(); c.el.animate([{ transform: 'translateX(-.5rem)' }, { transform: 'translateX(.5rem)' }, {}], { duration: 220 }); this.oops(this.bowl.length ? "That's not what I ordered!" : 'Fill the bowl first!'); return; }
     this.bowl = []; this.drawBowl(); sfx.coin(); bump('rushed'); this.cards[slot] = this.customer(people, slot); this.score();
   }
   protected step(dt: number): void {
+    if (this.hintT > 0 && (this.hintT -= dt) <= 0) this.hintEl.classList.remove('on');
     this.cards.forEach((c, i) => { c.t -= dt; c.bar.style.transform = `scaleX(${Math.max(0, c.t / this.patience)})`; c.el.classList.toggle('low', c.t < 4000); if (c.t <= 0) { sfx.bawk(); this.cards[i] = this.customer(c.el.parentElement!, i); } });
   }
 }
@@ -88,6 +102,7 @@ export class Patrol extends Mini {
       o.setInteractive(new Phaser.Geom.Rectangle(-40, -120, o.width + 80, o.height + 160), Phaser.Geom.Rectangle.Contains).on('pointerdown', () => this.boop(h)); }));
     this.begin(data.level, 'patrol', 'Piper Patrol: boop Piper!');
   }
+  protected about(): Look { return () => { const b = this.holes.map(h => h.o.getBounds()); return this.px(Math.min(...b.map(q => q.x)), Math.min(...b.map(q => q.y)), Math.max(...b.map(q => q.right)), Math.max(...b.map(q => q.bottom))); }; }
   protected go(): void { /* holes start popping */ }
   private get fast(): boolean { return this.level.mini!.n > 14; }
   protected step(dt: number): void {
@@ -102,8 +117,8 @@ export class Patrol extends Mini {
   private hide(h: Patrol['holes'][0]): void { h.who = null; h.o.setTexture('m_hole'); h.o.setScale(96 / h.o.height); if (h.pup) { const p = h.pup; h.pup = undefined; this.tweens.add({ targets: p, y: h.o.y + 40, alpha: 0, duration: 150, onComplete: () => p.destroy() }); } }
   private boop(h: Patrol['holes'][0]): void {
     if (this.over || this.modal || !h.who) return; const x = h.o.x, y = h.o.y - 110;
-    if (h.who === 'piper') { sfx.bark(); bubble(this, x, y, pick(['*boop!*', 'Hey!', 'Rude!', '*yip!*', "I wasn't digging!"]), 700); this.burst(x, y + 40); this.hide(h); this.boops++; if (bump('boops') >= 50) achieve('patrol'); this.score(); return; }
-    sfx.woof(); bubble(this, x, y, h.who === 'ace' ? "*woof?* (I'm helping!)" : '(Why would you do that.)', 1000); this.hide(h); this.cameras.main.shake(120, .004); this.score(-1);
+    if (h.who === 'piper') { sfx.bark(); bubble(this, x, y, pick(['*boop!*', 'Hey!', 'Rude!', '*yip!*', "I wasn't digging!"]), 600, 22).setDepth(9); this.burst(x, y + 40); this.hide(h); this.boops++; if (bump('boops') >= 50) achieve('patrol'); this.score(); return; }
+    sfx.woof(); bubble(this, x, y, h.who === 'ace' ? "*woof?* (I'm helping!)" : '(Why would you do that.)', 900, 22).setDepth(9); this.hide(h); this.cameras.main.shake(120, .004); this.score(-1);
   }
   private burst(x: number, y: number): void { const e = this.add.particles(x, y, 'fx_spark', { lifespan: 600, speed: { min: 90, max: 260 }, scale: { start: .55, end: 0 }, emitting: false, tint: [0xffd35c, 0xffffff] }).setDepth(90); e.explode(14); this.time.delayedCall(800, () => e.destroy()); }
 }
@@ -139,6 +154,7 @@ export class Spot extends Mini {
     this.hintBtn = button('round', () => this.hint(), img('i_whistle')); this.hintBtn.dataset.id = 'hint'; this.hintBtn.setAttribute('aria-label', 'Ask Ace for a hint');
     this.begin(data.level, 'spot', 'Spot the Difference', el('div', 'side r', this.hintBtn));
   }
+  protected about(): Look { return line => line ? rectOf('[data-id=hint]')(line) : this.px(this.boxes[0].x, this.boxes[0].y, this.boxes[1].x + this.boxes[1].w, this.boxes[1].y + this.boxes[1].h); }
   protected go(): void { /* the clock is running */ }
   private tap(x: number, y: number): void {
     if (this.over || this.modal || !this.boxes.some(b => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)) return;

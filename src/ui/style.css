@@ -131,3 +131,44 @@ img{display:block;-webkit-user-drag:none}
 .bins{pointer-events:auto;display:flex;gap:.6rem;background:var(--cloth);border-radius:1.6rem;padding:.5rem .8rem;box-shadow:inset 0 0 0 .22rem var(--barn),0 .3rem .6rem #0006}
 .bin{width:5.6rem;height:5.6rem;border-radius:1.3rem;background:#fff;box-shadow:inset 0 0 0 .16rem #e5c894;display:grid;place-items:center}.bin img{height:4rem;width:4rem;object-fit:contain}.bin:active{transform:scale(.92);background:#ffe6a3}
 .round.used{opacity:.45}
+
+/* Explaining things: the target is lit, the words and the speaker keep clear of it */
+.story .spot{display:none;position:absolute;border-radius:1.6rem;box-shadow:0 0 0 200vmax #1b2238a6,inset 0 0 0 .25rem #ffe27a;transition:left .25s,top .25s,width .25s,height .25s}
+.story.aimed{background:none}.story.aimed .spot{display:block}
+.story.high .say{bottom:auto;top:calc(var(--st) + 5.4rem)}
+.story.coach .say{left:calc(max(var(--sl),1rem) + 8rem)!important;right:calc(max(var(--sr),1rem) + 8rem)!important;min-height:6.6rem;padding:1.5rem 2rem .9rem 9.4rem;font-size:1.45rem;line-height:1.25;bottom:calc(var(--sb) + .7rem)}
+.story.coach.high .say{bottom:auto;top:calc(var(--st) + 2.2rem);right:calc(max(var(--sr),1rem) + 9rem)!important}
+.story.coach .say b{left:9.2rem}
+.story.coach .who{height:8.6rem;max-width:8rem;object-fit:contain;object-position:bottom;left:calc(max(var(--sl),1rem) + 9rem)!important;right:auto!important;margin:0;bottom:calc(var(--sb) + .9rem);z-index:1}
+.story.coach.high .who{bottom:auto;top:calc(var(--st) + 1.6rem)}
+.recipes{display:flex;flex-direction:column;gap:.8rem}.recipe{flex:none}
+/* The café loop */
+.cafebar{display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:.7rem;width:100%;margin:-.3rem 0 .7rem}
+.cafebar>div{display:flex;align-items:center;gap:.6rem;background:#fff;border-radius:1.1rem;box-shadow:inset 0 0 0 .14rem #e5c894;padding:.35rem .8rem;text-align:left;font-size:1.05rem;font-weight:800;line-height:1.1;min-height:3.6rem}
+.cafebar img{height:2.7rem;width:2.7rem;object-fit:contain;flex:none}.cafebar small{display:block;font-weight:650;font-size:.95rem;color:#8a6a5a}.cafebar .grow{flex:1;min-width:0}
+.meter{display:block;height:.6rem;border-radius:.4rem;background:#e5cfa0;overflow:hidden;margin-top:.25rem}.meter i{display:block;height:100%;background:var(--pine);transform-origin:left;transition:transform .4s}
+.order{padding:.45rem .8rem;gap:.8rem}.order .face{flex:none;width:5rem;display:flex;flex-direction:column;align-items:center}.order .face>img{height:3.9rem;width:4.6rem;object-fit:contain}
+.hearts{display:flex;gap:.1rem;height:1.1rem}.hearts img{height:1.1rem}.hearts img.off{filter:grayscale(1) opacity(.3)}
+.order .body{flex:1;min-width:0}.order .body b{display:inline;font-size:1.25rem}.order .size{display:inline-block;margin-left:.5rem;padding:.12rem .6rem 0;border-radius:.7rem;background:#dcebf5;color:#35557a;font-size:.95rem;font-weight:800}.order .size.big{background:#f6d5d2;color:var(--barn2)}.order .size.day{background:#ffe08a;color:#7a4a00}
+.order .food{display:flex;flex-wrap:wrap;align-items:center;gap:.1rem .2rem;margin-top:.15rem}.order .food>img{height:2.7rem;width:2.7rem;object-fit:contain}.order .food .chip{margin:.1rem .1rem;font-size:1rem}.order .food .chip img{height:1.7rem;width:1.7rem}
+.chip.miss{background:#f9dcd4;color:var(--barn2)}
+.order .pay{flex:none;display:flex;flex-direction:column;align-items:center;gap:.15rem;min-width:9.6rem}.order .pay .btn{min-width:9.4rem}.order .hot{font-size:.95rem;font-weight:800;color:var(--barn)}.order .cold{font-size:.95rem;font-weight:650;color:#8a6a5a}
+.order .wave{flex:none;font-size:.95rem;font-weight:700;color:#8a6a5a;text-decoration:underline;padding:.7rem .2rem}
+.order.can{box-shadow:inset 0 0 0 .22rem var(--pine)}.order.in{animation:pop .35s}
+.ticket{display:flex;align-items:center;gap:.5rem;padding:.35rem 1rem .35rem .6rem;border-radius:1.3rem;background:#fffdf6;box-shadow:inset 0 0 0 .2rem var(--butter2),0 .25rem .5rem #0004;margin-bottom:.6rem;max-width:21rem;font-size:1.05rem;font-weight:800}
+.ticket>img{height:2.7rem;width:2.7rem;object-fit:contain}.ticket .chip{margin:0;font-size:.95rem;padding:.1rem .45rem .05rem .1rem}.ticket .chip img{height:1.6rem;width:1.6rem}.ticket.go{background:#ffe6a3}.ticket.go>img{animation:pulse 1.6s infinite}
+.dish .skill{display:inline-flex;gap:.05rem;margin-left:.5rem;vertical-align:-.15rem}.dish .skill img{height:1.2rem}.dish .skill img.off{filter:grayscale(1) opacity(.3)}
+.oops{animation:oops .3s}@keyframes oops{25%{transform:translateX(-.5rem)}75%{transform:translateX(.5rem)}}
+.rush .hint{min-height:1.9rem;font-size:1.25rem;font-weight:800;color:#fff;background:#4a2230cc;border-radius:1rem;padding:.35rem 1.2rem .2rem;visibility:hidden}.rush .hint.on{visibility:visible}
+@media (prefers-reduced-motion:reduce){.ticket.go>img,.oops{animation:none!important}}
+.hero.small-hero{height:7rem;animation:none;margin:0 .6rem 0 0}.card.cafe{padding-bottom:1rem}.card.cafe .scroll{margin-bottom:.6rem}
+.midwrap{display:flex;flex-direction:column;align-items:center;gap:.4rem}
+/* Dialogue is always the top layer, whatever a scene adds after it */
+.story{z-index:10}
+/* Phone sizes: 1rem is about 8 points here, so words people act on start at 1.2rem */
+.card.cafe{max-width:none;width:min(84rem,calc(100vw - var(--sl) - var(--sr) - 5rem))}
+.cafebar>div{font-size:1.3rem}.cafebar small{font-size:1.15rem}
+.order .body b{font-size:1.5rem}.order .size,.order .hot,.order .cold,.order .wave{font-size:1.2rem}.order .food .chip{font-size:1.25rem}.order .food .chip img{height:2rem;width:2rem}.order .food>img{height:3rem;width:3rem}
+.order .pay{min-width:14rem}.order .pay .btn{min-width:12rem;font-size:1.4rem}.order .wave{padding:1rem .6rem}
+.dish{font-size:1.3rem}.dish small{font-size:1.15rem}.dish b{font-size:1.45rem}.chip{font-size:1.2rem}.card.wide:not(.cafe){max-width:none;width:min(66rem,calc(100vw - var(--sl) - var(--sr) - 5rem))}
+.ticket{font-size:1.2rem}.ticket .chip{font-size:1.15rem}
