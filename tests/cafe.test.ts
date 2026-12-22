@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { save } from '../src/systems/save';
-import { DAIRY_MS, SHELF_MAX, WAVE_MS, YARD_MAX, buy, canCook, canFill, collect, cook, delivery, fill, fillOrders, focus, gather, have, newOrder, nextPrize, orderCoins, palHearts, pin, prizeAt, ready, receive, serve, short, slots, tip, wave, welcomeBack, yard, yardNow } from '../src/systems/cafe';
+import { DAIRY_MS, SHELF_MAX, WAVE_MS, YARD_MAX, buy, canCook, canFill, collect, cook, delivery, fill, fillOrders, focus, gather, have, newOrder, nextPrize, orderCoins, palHearts, pin, prizeAt, ready, receive, serve, short, slots, tip, wanted, wave, welcomeBack, yard, yardNow } from '../src/systems/cafe';
 import { BELL, BELL_COINS, FOLKS, GIFTED, INGS, PAL_AT, RECIPES, SIZES, TILE_ING, recipe, type Ing } from '../src/data/cafe';
 import { JOB_RECIPES, finishJob, owed } from '../src/systems/progress';
 import { heal } from '../src/systems/save';
@@ -96,6 +96,9 @@ describe('the order loop', () => {
   });
   it('dishes already made count toward an order once each', () => {
     save.dishes.potpie = 1; const o = { who: 'peeps', dishes: ['potpie', 'potpie'] }; expect(ready(o)).toBe(false); expect(short(o)).toEqual(recipe('potpie').needs);
+  });
+  it('the kitchen knows how many of each dish the whole board still needs', () => {
+    save.dishes = { potpie: 1, mac: 5 }; save.orders = [{ who: 'mayor', dishes: ['potpie'] }, { who: 'chef', dishes: ['potpie', 'mac'] }, { who: 'rosie', dishes: ['potpie', 'cornbread'] }]; expect(wanted()).toEqual({ potpie: 2, cornbread: 1 });
   });
   it('gathers for the order she picked, and drops it once it is served', () => {
     know(); fillOrders(); const o = save.orders[2]; pin(o); expect(focus()).toBe(o); receive(delivery(o, true)); fill(2); expect(save.pin).toBe(0);

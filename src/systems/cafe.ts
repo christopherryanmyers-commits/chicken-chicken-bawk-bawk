@@ -43,6 +43,8 @@ export const tipLeft = (o: Order, now = Date.now()): number => (o.at === undefin
 export const tip = (o: Order, now = Date.now()): number => (tipLeft(o, now) > 0 ? Math.round(orderCoins(o) * .5) : 0);
 /** Dishes still to cook for this order, once the ones already made are handed over. */
 export function toCook(o: Order): string[] { const left = { ...save.dishes }; return o.dishes.filter(d => { if ((left[d] ?? 0) > 0) { left[d]--; return false; } return true; }); }
+/** How many of each dish the whole board still needs cooked, after what is already made. */
+export function wanted(): Record<string, number> { const n: Record<string, number> = {}; for (const d of save.orders.flatMap(o => o.dishes)) n[d] = (n[d] ?? 0) + 1; for (const d of Object.keys(n)) if ((n[d] -= save.dishes[d] ?? 0) <= 0) delete n[d]; return n; }
 /** Every ingredient this order still needs from the pantry. */
 export function needs(o: Order): Bag { return toCook(o).reduce<Bag>((b, d) => plus(b, recipe(d).needs), {}); }
 /** The part of that the pantry does not have. */

@@ -23,10 +23,12 @@ Each rule has the mistake behind it and, where there is one, the test that guard
 
 ## Touch
 14. **Nothing she swipes goes in the top 30 points.** That strip belongs to the iPhone. Use `edgeTop()`.
+14b. **The same goes for buttons, and they need about 48 points to tap.** *The X on menus was 28 points wide and sat in the iPhone's strip, so it took two or three tries.* Test: "the X closes every menu…".
 15. **Handle being interrupted.** Listen for `interrupted`: drop the drag, stop the clock. Handle `relayout` in every scene.
 
 ## Café and economy
 16. **Every puzzle serves a goal she can see.** Orders say what is missing, puzzles bring exactly that, and the win offers to serve it. *Random orders and unrelated drops felt pointless.*
+16b. **Never make her remember one screen while using another.** The kitchen marks what the café is waiting for.
 17. **Always a next thing.** Serving moves the star, the next town prize, a customer's hearts and the Supper Bell.
 18. **Reward being quick, never punish being slow.** Tips cool off; customers never leave; time away never costs a tip.
 19. **Coins never replace puzzles.** Groceries cost more than the dish pays and are limited per day. *Buying cornbread groceries used to turn a profit.* Tests: "the economy cannot be cheated".

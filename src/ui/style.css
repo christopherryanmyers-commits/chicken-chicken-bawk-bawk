@@ -172,3 +172,9 @@ img{display:block;-webkit-user-drag:none}
 .order .pay{min-width:14rem}.order .pay .btn{min-width:12rem;font-size:1.4rem}.order .wave{padding:1rem .6rem}
 .dish{font-size:1.3rem}.dish small{font-size:1.15rem}.dish b{font-size:1.45rem}.chip{font-size:1.2rem}.card.wide:not(.cafe){max-width:none;width:min(66rem,calc(100vw - var(--sl) - var(--sr) - 5rem))}
 .ticket{font-size:1.2rem}.ticket .chip{font-size:1.15rem}
+/* Closing a menu: a 48-point target, inside the card and clear of the iPhone's own strip along the top */
+.veil{padding-top:max(calc(var(--st) + .5rem),22px);grid-template-rows:minmax(0,1fr)}.card{max-height:min(43rem,100%)}
+.x{top:.35rem;right:.7rem;width:3.7rem;height:3.7rem}.x:after{content:'';position:absolute;inset:-1rem -1.4rem -1.1rem -1.4rem}
+/* Dishes the café is waiting for */
+.dish .stock{display:flex;flex-direction:column;align-items:flex-end;gap:.1rem;white-space:nowrap}
+.dish .stock{font-size:1.2rem}.needed{font-style:normal;font-size:1.5rem;font-weight:850;color:var(--barn)}

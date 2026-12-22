@@ -4,7 +4,7 @@ import { save, flush, once } from '../systems/save';
 import { sfx } from '../systems/audio';
 import { BELL, BELL_COINS, FOLKS, INGS, PAL_COINS, RECIPES, SIZES, SKILL_AT, UPGRADES, recipe, type Ing } from '../data/cafe';
 import { CAFE_TIPS, STORY } from '../data/story';
-import { ORDERS_PER_STAR, SHELF_MAX, bellCount, buy, canCook, canFill, cook, cooked, delivery, fill, fillOrders, fishOK, have, needs, nextPrize, orderCoins, palHearts, pin, shelf, short, skill, tip, tipLeft, wave, waveLeft, yardBag, yardNow, type Bag, type Order } from '../systems/cafe';
+import { ORDERS_PER_STAR, SHELF_MAX, bellCount, buy, canCook, canFill, cook, cooked, delivery, fill, fillOrders, fishOK, have, needs, nextPrize, orderCoins, palHearts, pin, shelf, short, skill, tip, tipLeft, wanted, wave, waveLeft, yardBag, yardNow, type Bag, type Order } from '../systems/cafe';
 import { owed } from '../systems/progress';
 
 export const folk = (o: Order) => FOLKS.find(f => f.id === o.who)!;
@@ -19,16 +19,18 @@ const list = (b: Bag): string => Object.entries(b).map(([i, n]) => `${n} ${INGS[
 
 /** The stove: cook ahead, and get better at a recipe the more she makes it. */
 export function kitchenPopup(onCook?: (id: string) => void): void {
-  const box = el('div', 'kitchen'), top = el('div', 'purse');
+  const box = el('div', 'kitchen'), top = el('div', 'purse'), first = wanted();
+  // What the café is waiting for comes first. The order is set once, so rows never jump under her finger while she cooks.
+  const known = RECIPES.filter(r => save.recipes.includes(r.id)).sort((a, b) => +!!first[b.id] - +!!first[a.id]);
   const draw = () => {
-    top.replaceChildren(pantryStrip());
-    box.replaceChildren(...RECIPES.filter(r => save.recipes.includes(r.id)).map(r => {
+    const want = wanted(); top.replaceChildren(pantryStrip());
+    box.replaceChildren(...known.map(r => {
       const b = button(`btn ${canCook(r.id) ? 'gold' : 'plain'}`, () => {
         const was = skill(r.id); if (!cook(r.id)) { b.classList.remove('oops'); void b.offsetWidth; b.classList.add('oops'); return; }
         sfx.make(); cookedOne(r.id, was); onCook?.(r.id); draw();
       }, 'Cook'); b.dataset.cook = r.id;
       const s = skill(r.id), next = SKILL_AT[s], stars = el('span', 'skill', ...row(s, SKILL_AT.length, 'i_star'));
-      return el('div', 'dish', img(r.art), el('div', '', el('b', '', r.name, stars), el('div', 'chips', ...Object.entries(r.needs).map(([i, n]) => chip(i as Ing, n!))), el('small', '', next ? `Cook it ${next - cooked(r.id)} more ${next - cooked(r.id) === 1 ? 'time' : 'times'} for a star. Each star pays 10% more.` : 'Mastered! Pays 30% more.')), el('span', 'stock', save.dishes[r.id] ? `${save.dishes[r.id]} made` : ''), b);
+      const n = want[r.id] ?? 0; return el('div', 'dish', img(r.art), el('div', '', el('b', '', r.name, stars), el('div', 'chips', ...Object.entries(r.needs).map(([i, n]) => chip(i as Ing, n!))), el('small', '', next ? `Cook it ${next - cooked(r.id)} more ${next - cooked(r.id) === 1 ? 'time' : 'times'} for a star. Each star pays 10% more.` : 'Mastered! Pays 30% more.')), el('span', 'stock', n ? el('em', 'needed', n > 1 ? `Recipe needed x${n}` : 'Recipe needed') : null, save.dishes[r.id] ? `${save.dishes[r.id]} made` : ''), b);
     }), ...RECIPES.filter(r => !save.recipes.includes(r.id)).map(r => el('div', 'dish no', img(r.art), el('div', '', el('b', '', '???'), el('small', '', r.how)))));
   };
   popup('Kitchen', { cls: 'wide' }, top, el('div', 'scroll', box)); draw();

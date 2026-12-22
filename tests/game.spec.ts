@@ -358,3 +358,19 @@ test('closing the game in the middle of a job keeps the star, the recipe and the
 test('closing the game during the party still gives the second letter piece', async ({ page }) => {
   const t = Object.fromEntries(['gate', 'road', 'cafe', 'goats', 'mill', 'mac', 'cocoa', 'party', 'stage', 'deco', 'invite'].map(k => [k, 0])); await start(page, ch2({ tasks: t, seen: SEEN2, scraps: 1 })); await skipStory(page); await expect(page.locator('.card')).toContainText('Chapter 2 complete'); expect((await saved(page)).scraps).toBe(2);
 });
+
+// ---------- Menus ----------
+test('the kitchen says what the café is waiting for, and counts down as she cooks', async ({ page }) => {
+  await start(page, ch2({ tasks: { gate: 0, road: 0, cafe: 0 }, seen: SEEN2, recipes: ['potpie', 'cornbread', 'pancakes'], pantry: { corn: 20, egg: 9, milk: 9 }, orders: [{ who: 'mayor', dishes: ['cornbread'] }, { who: 'peeps', dishes: ['cornbread', 'cornbread'] }, { who: 'rosie', dishes: ['pancakes'] }], specialDay: day() }));
+  await page.locator('[data-id=ticket]').tap(); await page.locator('.veil [data-id=kitchen]').tap(); const row = page.locator('.dish', { hasText: 'Cornbread' });
+  await expect(page.locator('.needed')).toHaveCount(2); await expect(page.locator('.dish').last()).not.toContainText('Recipe needed'); await expect(page.locator('.dish', { hasText: 'Pot Pie' })).not.toContainText('Recipe needed');
+  for (const left of ['Recipe needed x3', 'Recipe needed x2', 'Recipe needed']) { await expect(row.locator('.needed')).toHaveText(left); await page.locator('[data-cook=cornbread]').tap(); } await expect(row.locator('.needed')).toHaveCount(0); await expect(row).toContainText('3 made');
+});
+for (const [w, h] of SIZES3) test(`the X closes every menu on the first tap, even off-center, at ${w}x${h}`, async ({ page }) => {
+  await page.setViewportSize({ width: w, height: h }); await start(page, ch2({ tasks: { gate: 0, road: 0, cafe: 0 }, seen: SEEN2, recipes: ['potpie', 'cornbread', 'scramble', 'pancakes', 'mac', 'cocoa', 'crumble'], stars: 1 })); await page.locator('[data-id=play]').waitFor();
+  for (const id of ['kitchen', 'cafe', 'book', 'gift', 'shop', 'settings', 'tasks', 'play']) for (const [dx, dy] of [[0, 0], [-20, -10], [20, 20], [-20, 20]]) {
+    await page.locator(`.hud [data-id=${id}]`).first().tap(); await page.locator('.veil .x').waitFor(); await page.waitForTimeout(380); const r = await page.evaluate(() => { const b = document.querySelector('.x')!.getBoundingClientRect(), t = document.querySelector('.card>h2')?.getBoundingClientRect(), c = document.querySelector('.card')!.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, title: !!t && t.right > b.left, top: c.top, bottom: c.bottom }; });
+    expect(r.y, `${id}: the X is in the iPhone's strip`).toBeGreaterThan(30); expect(r.title, `${id}: the X touches the title`).toBe(false); expect(r.bottom, `${id}: runs off the bottom`).toBeLessThanOrEqual(h); expect(r.top, id).toBeGreaterThanOrEqual(0);
+    await page.touchscreen.tap(r.x + dx, r.y + dy); await expect(page.locator('.veil'), `${id} at ${dx},${dy}`).toHaveCount(0, { timeout: 1500 });
+  }
+});
