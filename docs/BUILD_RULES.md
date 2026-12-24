@@ -26,6 +26,15 @@ Each rule has the mistake behind it and, where there is one, the test that guard
 14b. **The same goes for buttons, and they need about 48 points to tap.** *The X on menus was 28 points wide and sat in the iPhone's strip, so it took two or three tries.* Test: "the X closes every menu…".
 15. **Handle being interrupted.** Listen for `interrupted`: drop the drag, stop the clock. Handle `relayout` in every scene.
 
+15b. **The farm zooms.** In `hub.ts`, ask `vw`/`vh` for what is on screen, never `view.W` or `H`. Words keep one size on screen at any zoom. Tests: "pinch zoom…", "speech bubbles keep…".
+
+15c. **Never draw a second copy of someone.** *Sam used to run past while he was also asleep.* Scenes live in `src/scenes/moments.ts` and move the real character (`Actor` in `systems/actors.ts`): walk over, act, walk home. Start them with `run()`, wait only with the `Play` helpers (`p.wait`, `p.tween`, `go`), and draw props with `p.prop`, so they can stop at any moment. Tests: "campfire…", "three chicken taps…", "scenes stop cleanly…".
+15d. **When the map grows,** add its paths to `NODES` and `EDGES` in `systems/paths.ts`, and anything solid to `boxes()` in `hub.ts`. Test: "from home, everyone can walk…".
+15e. **New poses:** cut them with `poses()` in `tools/build_assets.py`, so one character keeps one size in every picture.
+
+15f. **A new decoration scene** goes in `MOMENTS` in `scenes/moments.ts`, with a line in `SCENES` in the tests. Anything it changes on the farm (moves a sled, swaps a picture) needs `p.undo(...)` first, so stopping halfway puts it back. Tests: "the real family…", "works in every spot…".
+15g. **New pictures must be on the loading list in `title.ts`.** *The tire swing vanished mid-scene, and nothing reported an error.* The scene tests now fail on a missing picture.
+
 ## Café and economy
 16. **Every puzzle serves a goal she can see.** Orders say what is missing, puzzles bring exactly that, and the win offers to serve it. *Random orders and unrelated drops felt pointless.*
 16b. **Never make her remember one screen while using another.** The kitchen marks what the café is waiting for.
@@ -35,6 +44,7 @@ Each rule has the mistake behind it and, where there is one, the test that guard
 20. **The loop never runs dry.** There is always a puzzle that gives ingredients, even after the last level.
 
 ## Testing and publishing
+20b. Run long browser tests with `caffeinate -d -i`. *When the Mac's display slept, Chrome closed and tests failed for no reason.*
 21. Run `npm test`, `npm run build`, then `npm run smoke`. After changing puzzles, run `npm run sim`.
 22. Tests open `./`, never `/`: the live game sits in a subfolder. `LIVE=<address> npm run smoke` tests the published copy.
 23. After restarting a scene in a test, wait for its `create` event. Otherwise the test runs on the old one.

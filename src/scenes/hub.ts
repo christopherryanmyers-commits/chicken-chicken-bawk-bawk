@@ -12,6 +12,10 @@ import { add, canFill, collect, delivery, fillOrders, focus, pin, short, welcome
 import { JOB_RECIPES, finishJob, owed } from '../systems/progress';
 import { bagIcons, cafePopup, folk, gatherPopup, kitchenPopup } from '../ui/cafe';
 import type { LevelDef } from '../match/engine';
+import POSES from '../data/poses.json';
+import { Actor, CUT, Play } from '../systems/actors';
+import { NODES, clear, route, type Box, type Pt } from '../systems/paths';
+import { chase, MOMENTS, parade, type Farm } from './moments';
 
 const WW = 2100, WH = Math.round(2100 * 3100 / 2720), U = WW / 900; // map is laid out on a 900-wide sketch; the lower field (Chapter 2) starts at sketch y 649
 const pick = <T,>(a: T[]): T => a[Math.floor(Math.random() * a.length)];
@@ -35,17 +39,19 @@ const night = (): boolean => { const h = new Date().getHours(); return h >= 20 |
 const bags: Record<string, string[]> = {};
 /** The counters along the top end here; no speech bubble may reach above it. */
 const ROOF = 84;
+/** Closest she can pinch in: a grown-up fills about half the screen. */
+const CLOSE = 2.6;
 const say = (who: string): string => { if (!bags[who]?.length) bags[who] = Phaser.Utils.Array.Shuffle([...LINES[who]]); return bags[who].pop()!; };
 const ZONES: [number, number, number, number][] = [[330, 225, 530, 300], [160, 205, 330, 232], [480, 195, 660, 222], [170, 415, 350, 438], [560, 418, 700, 440]];
-interface Hen { o: Phaser.GameObjects.Image; sh: Phaser.GameObjects.Image; h: typeof HENS[0]; size: number; mode: 'idle' | 'walk' | 'peck' | 'flee' | 'nap'; t: number; tx: number; ty: number; phase: number }
+interface Hen { o: Phaser.GameObjects.Image; sh: Phaser.GameObjects.Image; h: typeof HENS[0]; size: number; mode: 'idle' | 'walk' | 'peck' | 'flee' | 'nap'; t: number; tx: number; ty: number; phase: number; /** walking speed, when a scene is directing */ v?: number }
 
 export class Hub extends Phaser.Scene {
   private hens: Hen[] = []; private busy = false; private objs: Record<string, Phaser.GameObjects.Image[]> = {}; private taps = 0; private samOut = false;
   private people: Phaser.GameObjects.Image[] = []; private nest: Phaser.GameObjects.Container | null = null; private vel = { x: 0, y: 0 }; private hudEls: { todo?: HTMLElement; play?: HTMLElement; ticket?: HTMLElement } = {}; private piperT = 0; private cue = 0; private decor: Record<string, Phaser.GameObjects.GameObject[]> = {}; private placing = false;
-  private customers: Phaser.GameObjects.GameObject[] = []; private goat: Phaser.GameObjects.Image | null = null; private badges: Record<string, Phaser.GameObjects.Text> = {}; private parading = false; private lanaTaps = 0; private snowTaps = 0; private goatTaps = 0; private nye = 0; private acting = false;
+  private customers: Phaser.GameObjects.GameObject[] = []; private goat: Phaser.GameObjects.Image | null = null; private badges: Record<string, Phaser.GameObjects.Text> = {}; private parading = false; private cast: Actor[] = []; private plays = new Set<Play>(); private showing = new Set<string>(); private lanaTaps = 0; private snowTaps = 0; private goatTaps = 0; private nye = 0;
   constructor() { super('Hub'); }
   create(data: { won?: number; open?: 'cafe' }): void {
-    clearUi(); owed(); if (save.tasks.cafe !== undefined) welcomeBack(); this.acting = false; this.parading = false; this.hens = []; this.busy = false; this.objs = {}; this.taps = 0; this.samOut = false; this.people = []; this.nest = null; this.vel = { x: 0, y: 0 }; this.cue = 0; this.decor = {}; this.placing = false; this.rails = []; this.piperT = 18000 + Math.random() * 20000;
+    clearUi(); owed(); if (save.tasks.cafe !== undefined) welcomeBack(); this.parading = false; this.cast = []; this.plays = new Set(); this.showing = new Set(); this.shot = this.before = null; this.hens = []; this.busy = false; this.objs = {}; this.taps = 0; this.samOut = false; this.people = []; this.nest = null; this.vel = { x: 0, y: 0 }; this.cue = 0; this.decor = {}; this.placing = false; this.rails = []; this.piperT = 18000 + Math.random() * 20000;
     fitCamera(this); this.add.image(0, 0, 'bg_farm').setOrigin(0).setDisplaySize(WW, WH);
     for (const b of ['coop', 'barn', 'cook', 'market']) this.building(b);
     if (save.tasks.drift === undefined) this.prop('drift', 'd_drift');
@@ -58,26 +64,51 @@ export class Hub extends Phaser.Scene {
     this.add.rectangle(0, 0, WW, WH, 0xffd9b0, .07).setOrigin(0).setDepth(3900); snowfall(this, 0, 0, WW, WH, 140);
     if (night()) this.add.rectangle(0, 0, WW, WH, 0x1b2a5c, .32).setOrigin(0).setDepth(3901).setBlendMode('MULTIPLY'); // easter egg: the farm gets dark after 8pm
     this.lanaTaps = 0; this.snowTaps = 0; this.goatTaps = 0; this.nye = 0;
-    this.look(435 * U, 270 * U); this.pan(); this.hud();
-    const re = () => { fitCamera(this); this.look(this.cx, this.cy); }, letGo = () => { this.dragged = 99; this.vel = { x: 0, y: 0 }; }; this.game.events.on('relayout', re); this.game.events.on('interrupted', letGo); this.events.once('shutdown', () => { this.game.events.off('relayout', re); this.game.events.off('interrupted', letGo); });
+    this.pinch = null; this.look(435 * U, 270 * U, 1); this.pan(); this.hud();
+    const re = () => { fitCamera(this); this.look(this.cx, this.cy); }, letGo = () => { this.dragged = 99; this.pinch = null; this.vel = { x: 0, y: 0 }; }; this.game.events.on('relayout', re); this.game.events.on('interrupted', letGo); this.events.once('shutdown', () => { this.cutAll(); this.game.events.off('relayout', re); this.game.events.off('interrupted', letGo); });
     void this.arrive(data?.won, data?.open);
   }
 
   // ---------- camera ----------
   private cx = 0; private cy = 0;
-  private look(x: number, y: number): void { const w = view.W / 2, h = H / 2; this.cx = view.W >= WW ? WW / 2 : Phaser.Math.Clamp(x, w, WW - w); this.cy = Phaser.Math.Clamp(y, h, Math.max(h, this.floor() - h)); this.cameras.main.centerOn(this.cx, this.cy); if (view.W > WW) this.cameras.main.setZoom(view.S * view.W / WW); }
+  /** Pinch zoom: 1 is the everyday view, bigger is closer. Everything below works in world units, so ask vw/vh for what is on screen, never view.W or H. */
+  private z = 1;
+  private get vw(): number { return view.W / this.z; }
+  private get vh(): number { return H / this.z; }
+  /** Farthest out: the picture stops at the edges of the map as it is today. A bigger map zooms out further by itself. */
+  private wide(): number { return Math.max(view.W / WW, H / this.floor()); }
+  private look(x: number, y: number, z = this.z): void { this.z = Phaser.Math.Clamp(z, this.wide(), Math.max(CLOSE, this.wide())); const w = this.vw / 2, h = this.vh / 2; this.cx = Phaser.Math.Clamp(x, w, Math.max(w, WW - w)); this.cy = Phaser.Math.Clamp(y, h, Math.max(h, this.floor() - h)); this.cameras.main.setZoom(view.S * this.z).centerOn(this.cx, this.cy); }
   /** The lower field only opens up once the gate does. */
   private floor(): number { return save.tasks.gate !== undefined ? WH : LOWER * U; }
-  private async glide(x: number, y: number, ms = 600): Promise<void> { const o = { x: this.cx, y: this.cy }; await tween(this, { targets: o, x, y, duration: ms, ease: 'Sine.InOut', onUpdate: () => this.look(o.x, o.y) }); }
+  private async glide(x: number, y: number, ms = 600, z = this.z): Promise<void> { const o = { x: this.cx, y: this.cy, z: this.z }; await tween(this, { targets: o, x, y, z, duration: ms, ease: 'Sine.InOut', onUpdate: () => this.look(o.x, o.y, o.z) }); }
   /** Speech on the farm: slide the view over first if the words would land under the counters or side buttons. */
   private speak(x: number, y: number, text: string, ms = 1500): void {
-    const hw = view.W / 2, top = this.cy - H / 2 + Math.max(175, ROOF + 10 + bubbleTall(this, text)) + view.safe.t, left = this.cx - hw + 290 + view.safe.l, right = this.cx + hw - 290 - view.safe.r, dy = Math.min(0, y - top), dx = x < left ? x - left : x > right ? x - right : 0; this.vel = { x: 0, y: 0 };
-    if (!dx && !dy) { bubble(this, x, y, text, ms, 26, 330, ROOF); return; } void this.glide(this.cx + dx, this.cy + dy, 240).then(() => bubble(this, x, y, text, ms, 26, 330, ROOF));
+    const hw = this.vw / 2, top = this.cy - this.vh / 2 + (Math.max(175, ROOF + 10 + bubbleTall(this, text)) + view.safe.t) / this.z, left = this.cx - hw + (290 + view.safe.l) / this.z, right = this.cx + hw - (290 + view.safe.r) / this.z, dy = Math.min(0, y - top), dx = x < left ? x - left : x > right ? x - right : 0; this.vel = { x: 0, y: 0 };
+    if (this.shot || !dx && !dy) { bubble(this, x, y, text, ms, 26, 330, ROOF); return; } void this.glide(this.cx + dx, this.cy + dy, 240).then(() => bubble(this, x, y, text, ms, 26, 330, ROOF));
   }
+  /** A scene is steering the camera. Any touch gives it straight back to her. */
+  private shot: (() => [number, number, number]) | null = null; private before: [number, number, number] | null = null; private back: Phaser.Time.TimerEvent | null = null;
+  private film(at: () => [number, number, number]): void { this.back?.remove(); this.back = null; if (!this.before) this.before = [this.cx, this.cy, this.z]; else if (!this.shot) return; /* she took over */ this.vel = { x: 0, y: 0 }; this.shot = at; }
+  /** The scene is done with the camera: drift back to where she was looking. */
+  private cutTo(): void { const b = this.before; this.before = null; if (!b || !this.shot) return; const s = this.shot = () => b; this.back = this.time.delayedCall(1600, () => { if (this.shot === s) this.shot = null; }); }
+  private letGo(): void { this.shot = null; }
   private dragged = 0;
   private pan(): void {
-    this.input.on('pointerdown', () => { this.dragged = 0; this.vel = { x: 0, y: 0 }; });
-    this.input.on('pointermove', (p: Phaser.Input.Pointer) => { if (!p.isDown || this.busy) return; const dx = (p.x - p.prevPosition.x) / view.S, dy = (p.y - p.prevPosition.y) / view.S; this.dragged += Math.abs(dx) + Math.abs(dy); if (this.dragged > 12) { this.look(this.cx - dx, this.cy - dy); this.vel = { x: -dx, y: -dy }; } });
+    this.input.on('pointerdown', () => { this.letGo(); this.dragged = 0; this.vel = { x: 0, y: 0 }; });
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => { if (!p.isDown || this.busy || this.pinch) return; const k = view.S * this.z, dx = (p.x - p.prevPosition.x) / k, dy = (p.y - p.prevPosition.y) / k; this.dragged += (Math.abs(dx) + Math.abs(dy)) * this.z; if (this.dragged > 12) { this.look(this.cx - dx, this.cy - dy); this.vel = { x: -dx, y: -dy }; } });
+    // Two fingers: zoom around the point between them, and slide along if they slide. Read straight from the screen, so every other scene keeps its one-finger rules.
+    const c = this.game.canvas, two = (e: TouchEvent) => { const [a, b] = [e.touches[0], e.touches[1]]; return { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2, d: Math.max(30, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)) }; };
+    const down = (e: TouchEvent) => { if (e.touches.length !== 2 || this.busy) return; this.letGo(); this.pinch = two(e); this.dragged = 99; this.vel = { x: 0, y: 0 }; };
+    const move = (e: TouchEvent) => { if (!this.pinch || e.touches.length < 2) return; e.preventDefault(); if (this.busy) { this.pinch = null; return; } const p = this.pinch, n = two(e); this.dragged = 99; this.zoomAt(p.x, p.y, this.z * n.d / p.d, n.x, n.y); this.pinch = n; };
+    const up = (e: TouchEvent) => { if (e.touches.length < 2) this.pinch = null; }, wheel = (e: WheelEvent) => { e.preventDefault(); this.letGo(); if (!this.busy) this.zoomAt(e.clientX, e.clientY, this.z * Math.exp(-Phaser.Math.Clamp(e.deltaY, -60, 60) * (e.ctrlKey ? .012 : .004))); };
+    c.addEventListener('touchstart', down, { passive: true }); c.addEventListener('touchmove', move, { passive: false }); c.addEventListener('touchend', up); c.addEventListener('touchcancel', up); c.addEventListener('wheel', wheel, { passive: false });
+    this.events.once('shutdown', () => { c.removeEventListener('touchstart', down); c.removeEventListener('touchmove', move); c.removeEventListener('touchend', up); c.removeEventListener('touchcancel', up); c.removeEventListener('wheel', wheel); });
+  }
+  private pinch: { x: number; y: number; d: number } | null = null;
+  /** Zoom to z, keeping whatever is under (sx, sy) on the screen under (tx, ty). */
+  private zoomAt(sx: number, sy: number, z: number, tx = sx, ty = sy): void {
+    const u = H / innerHeight, wx = this.cx + (sx * u - view.W / 2) / this.z, wy = this.cy + (sy * u - H / 2) / this.z; z = Phaser.Math.Clamp(z, this.wide(), Math.max(CLOSE, this.wide()));
+    this.look(wx - (tx * u - view.W / 2) / z, wy - (ty * u - H / 2) / z, z);
   }
   private tappable(o: Phaser.GameObjects.Image, fn: (cue: number) => void): void { o.setInteractive({ useHandCursor: true }); o.on('pointerup', () => { if (this.dragged > 12 || this.busy || this.placing) return; const cue = this.cue; this.cue = 0; fn(cue); }); }
 
@@ -94,15 +125,15 @@ export class Hub extends Phaser.Scene {
       if (done && id === 'cafe') { sfx.tap(); return this.cafe(); }
       if (done && id === 'cook' && save.tasks.cafe !== undefined) { sfx.tap(); return kitchenPopup(); }
       if (done && (id === 'goats' || id === 'mill')) return this.collect(id === 'goats' ? 'dairy' : 'mill', o);
-      if (done && id === 'stage') { sfx.tap(); this.speak(o.x, o.y - o.displayHeight, pick(["The dance floor's open!", 'Built to code. Ryan\'s code.', '*boots scoot*'])); return; }
+      if (done && id === 'stage') { sfx.tap(); if (this.act(id, o)) return; this.speak(o.x, o.y - o.displayHeight, pick(["The dance floor's open!", 'Built to code. Ryan\'s code.', '*boots scoot*'])); return; }
       if (done && id === 'cook') { sfx.tap(); this.speak(o.x, o.y - o.displayHeight, pick(['Something smells amazing.', '*bubble bubble*', 'Is it pie time yet?'])); return; }
-      if (done) { this.speak(o.x, o.y - o.displayHeight, id === 'coop' ? '*happy clucking*' : 'Nice barn!'); sfx.bawk(); return; }
+      if (done) { if (!this.act(id, o)) this.speak(o.x, o.y - o.displayHeight, id === 'coop' ? '*happy clucking*' : 'Nice barn!'); sfx.bawk(); return; }
       if (openTasks(save.tasks).some(t => t.id === id)) this.openTasks(); else this.speak(o.x, o.y - o.displayHeight, 'Not yet! Check your to-do list first.');
     });
   }
   private prop(id: string, key: string): void { const [x, y, h] = SPOT[id], o = this.stand(key, x, y, h); this.objs[id] = [o, o.getData('sh')]; this.tappable(o, () => { this.squish(o); sfx.tap(); if (openTasks(save.tasks).some(t => t.id === id)) return this.openTasks();
     if (id === 'snow' && ++this.snowTaps >= 5) { this.snowTaps = 0; this.poof(o.x, o.y - o.displayHeight * .8, 50); this.tweens.add({ targets: o, angle: { from: -8, to: 8 }, duration: 90, yoyo: true, repeat: 3, onComplete: () => o.setAngle(0) }); this.speak(o.x, o.y - o.displayHeight, 'BRRR! Okay, okay! I\'m awake! Who keeps poking me?', 2400); }
-    else if (id === 'cocoa') { sfx.giggle(); this.speak(o.x, o.y - o.displayHeight, pick(["Lana's Hot Cocoa! Payment in hugs.", 'Extra marshmallows for Daddy?', '*slurrrp*']), 2000); }
+    else if (id !== 'snow' && this.act(id, o)) return;
     else if (id === 'deco') { this.stars(o.x, o.y - o.displayHeight); this.speak(o.x, o.y - o.displayHeight, pick(['Party time!', 'Happy New Year!', '*pop pop pop*']), 1600); } }); }
   /** One fence across the whole south side, with a gate on the path. The land past it is for later chapters. */
   private rails: Phaser.GameObjects.Image[] = []; private hint = 0;
@@ -129,14 +160,18 @@ export class Hub extends Phaser.Scene {
   }
   private squish(o: Phaser.GameObjects.Image): void { if (o.getData('sq')) return; o.setData('sq', 1); const s = o.scaleX, v = o.scaleY; this.tweens.add({ targets: o, scaleX: s * 1.05, scaleY: v * .94, duration: 90, yoyo: true, ease: 'Sine.Out', onComplete: () => { o.setScale(s, v); o.setData('sq', 0); } }); }
   private smoke(x: number, y: number): void { this.add.particles(x, y, 'fx_dot', { lifespan: 3800, speedY: { min: -34, max: -22 }, speedX: { min: 4, max: 16 }, scale: { start: .25, end: 1.3 }, alpha: { start: .5, end: 0 }, frequency: 480, tint: 0xf4f0ff }).setDepth(3000); }
+  /** World units covered by one pixel of this picture. h: how tall the person's everyday picture stands on the sketch. */
+  private artScale(key: string, h: number): number { return (POSES[key as keyof typeof POSES]?.[2] as number ?? h) * U / this.textures.get(key).getSourceImage().height; }
+  private actor(who: string): Actor | undefined { return this.cast.find(a => a.who === who); }
   private drawPeople(): void {
-    this.people.forEach(o => { this.tweens.getTweensOf(o).forEach(t => { if (t.isInfinite) t.destroy(); }); /* only the endless ones: something may be waiting for the others */ (o.getData('sh') as Phaser.GameObjects.Image).destroy(); o.destroy(); }); this.people = [];
+    this.cutAll(); this.people.forEach(o => { this.tweens.killTweensOf(o); (o.getData('sh') as Phaser.GameObjects.Image).destroy(); o.destroy(); }); this.people = []; this.cast = [];
     const add = (k: string, x: number, y: number, h: number, who: string, snd: () => void) => {
-      const o = this.stand(k, x, y, h); this.people.push(o); o.setData('who', who); this.tweens.add({ targets: o, scaleY: o.scaleY * 1.02, duration: 850 + Math.random() * 300, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+      const o = this.stand(k, x, y, h), a = new Actor(who, o, { x: x * U, y: y * U, key: k }, q => this.artScale(q, h)); this.people.push(o); this.cast.push(a); o.setData('who', who);
       this.tappable(o, cue => {
+        if (a.busy) { this.squish(o); snd(); return; }
         if (who === 'ryan' && cue && Date.now() - cue < 20_000) return this.dance();
-        if (who === 'lana' && ++this.lanaTaps >= 10) { this.lanaTaps = 0; return void this.parade(o); }
-        const line = say(who); if (line === CHICKEN_LINE) this.cue = Date.now(); snd(); this.speak(o.x, o.y - o.displayHeight - 6, line, 2300);
+        if (who === 'lana' && ++this.lanaTaps >= 10 && !this.samOut) { this.lanaTaps = 0; achieve('parade'); this.parading = true; void this.run([a], p => parade(this.farm, p)).then(() => { this.parading = false; }); return; }
+        const line = say(who); if (line === CHICKEN_LINE) this.cue = Date.now(); snd(); this.speak(o.x, a.top - 6, line, 2300);
       });
     };
     const w = save.wear;
@@ -164,17 +199,17 @@ export class Hub extends Phaser.Scene {
 
   // ---------- farm shop ----------
   private shop(tab = 0): void {
-    if (this.busy || this.placing || this.acting) return;
+    if (this.busy || this.placing) return;
     shopPopup({ place: id => void this.place(id), hen: (id, fresh) => { if (fresh) this.adopt(id, 0, true); }, upgraded: id => { this.drawCustomers(); this.drawBadges(); this.refreshHud(); if (id === 'fish') { document.querySelector('.veil')?.remove(); this.busy = true; void playStory(STORY.fish).then(() => { this.busy = false; toast(recipe('crab').art, `New recipe: ${recipe('crab').name}`, 'Folks can order it now'); }); } } }, tab);
   }
   private drawDecor(id: string): Phaser.GameObjects.Image {
-    this.decor[id]?.forEach(o => { this.tweens.killTweensOf(o); o.destroy(); }); const d = DECOR.find(q => q.id === id)!, [x, y] = SLOTS[save.decor[id]] ?? SLOTS[0], o = this.stand(d.art, x, y, d.h), all: Phaser.GameObjects.GameObject[] = [o, o.getData('sh')];
+    if (this.decor[id]) this.cutAll(); this.decor[id]?.forEach(o => { this.tweens.killTweensOf(o); o.destroy(); }); const d = DECOR.find(q => q.id === id)!, [x, y] = SLOTS[save.decor[id]] ?? SLOTS[0], o = this.stand(d.art, x, y, d.h), all: Phaser.GameObjects.GameObject[] = [o, o.getData('sh')];
     if (id === 'lantern' || id === 'fire') { const w = o.displayWidth, g = this.add.image(o.x + (id === 'lantern' ? w * .2 : 0), o.y - o.displayHeight * (id === 'lantern' ? .55 : .5), 'fx_glow').setTint(0xffb54a).setBlendMode('ADD').setAlpha(.3).setDepth(o.depth + 1); g.setDisplaySize(w * 1.5, w * 1.5); this.tweens.add({ targets: g, alpha: .5, duration: id === 'fire' ? 260 : 1100, yoyo: true, repeat: -1, ease: 'Sine.InOut' }); all.push(g); }
     this.decor[id] = all; this.tappable(o, () => { this.squish(o); sfx.tap(); if (id === 'statue') return notePopup(); if (this.act(id, o)) return; this.speak(o.x, o.y - o.displayHeight, pick(d.says), 2000); }); return o;
   }
   /** Every free spot glows. Tapping one moves the decoration there, as often as she likes, until Done. */
   private async place(id: string): Promise<void> {
-    if (this.busy || this.placing) return; this.placing = true; this.vel = { x: 0, y: 0 }; const hud = document.querySelector<HTMLElement>('.hud'); if (hud) hud.style.display = 'none';
+    if (this.busy || this.placing) return; this.cutAll(); this.placing = true; this.vel = { x: 0, y: 0 }; const hud = document.querySelector<HTMLElement>('.hud'); if (hud) hud.style.display = 'none';
     let rings: Phaser.GameObjects.GameObject[] = []; const d = DECOR.find(q => q.id === id)!;
     const show = () => {
       rings.forEach(r => { this.tweens.killTweensOf(r); r.destroy(); }); rings = []; const used = Object.values(save.decor);
@@ -182,7 +217,7 @@ export class Hub extends Phaser.Scene {
         r.setInteractive(new Phaser.Geom.Rectangle(-30, -50, 180, 152), Phaser.Geom.Rectangle.Contains).on('pointerup', () => { if (this.dragged > 12) return; save.decor[id] = i; flush(); this.land(this.drawDecor(id)); show(); }); rings.push(r); });
     };
     const o = this.objsAt(id) ?? this.drawDecor(id), bar = el('div', 'placing', el('span', '', `Tap a glowing spot to move the ${d.name}`), button('btn gold', () => { bar.remove(); rings.forEach(r => { this.tweens.killTweensOf(r); r.destroy(); }); this.placing = false; if (hud) hud.style.display = ''; if (id === 'statue' && once('note')) notePopup(); }, 'Done')); (bar.lastChild as HTMLElement).dataset.id = 'placed'; root().append(bar);
-    show(); await this.glide(o.x, o.y - o.displayHeight / 2, 500); this.land(o);
+    show(); await this.glide(o.x, o.y - o.displayHeight / 2, 500, Math.min(1, this.z)); this.land(o);
   }
   private objsAt(id: string): Phaser.GameObjects.Image | undefined { return this.decor[id]?.[0] as Phaser.GameObjects.Image | undefined; }
   private land(o: Phaser.GameObjects.Image): void { if (!o.active) return; const s = DECOR.find(d => d.art === o.texture.key)!.h * U / o.height; this.tweens.killTweensOf(o); o.setData('sq', 0).setScale(s * 1.1, s * .55); sfx.make(); this.stars(o.x, o.y - o.displayHeight / 2); this.tweens.add({ targets: o, scaleX: s, scaleY: s, duration: 600, ease: 'Elastic.Out' }); }
@@ -206,19 +241,18 @@ export class Hub extends Phaser.Scene {
     sfx.bawk(); const n = bump('taps'); if (n >= 25) achieve('taps'); this.taps++;
     this.speak(b.o.x, b.o.y - b.size - 4, save.hens[b.h.name] && Math.random() < .45 ? `${save.hens[b.h.name]} says bawk!` : Math.random() < .25 ? pick(LINES.henFunny) : pick(LINES.hen), 1500);
     if (b.mode !== 'flee') { b.mode = 'idle'; b.t = 1200; this.tweens.add({ targets: b.o, angle: { from: -9, to: 9 }, duration: 80, yoyo: true, repeat: 2, onComplete: () => b.o.setAngle(0) }); }
-    if (this.taps >= 3 && !this.samOut) { this.taps = 0; void this.releaseSam(b); }
+    if (this.taps >= 3 && !this.samOut && !this.parading) { this.taps = 0; void this.releaseSam(b); }
   }
+  /** One Sam, always. He wakes up from his own nap to do this; before the cookhouse is fixed he drops in from off the map. */
   private async releaseSam(b: Hen): Promise<void> {
-    this.samOut = true; achieve('sam'); const left = this.cx - view.W / 2 - 160, right = this.cx + view.W / 2 + 160, y = b.o.y + 8;
-    const s = this.add.image(left, y, 'sam_4').setOrigin(.5, .97); s.setScale(104 / s.height).setDepth(10 + y); const sh = this.add.image(left, y, 'fx_shadow').setDisplaySize(190, 40).setDepth(2); sfx.woof();
-    this.hens.forEach(h => { h.mode = 'flee'; h.t = 3200; this.goTo(h, true); this.face(h, h.h.a); });
-    this.time.delayedCall(420, () => { bubble(this, b.o.x, y - 130, '*WOOF WOOF!* (I just wanna say hi!)', 1800); sfx.woof(); }); this.time.delayedCall(900, () => { sfx.bawk(); const h = pick(this.hens); bubble(this, h.o.x, h.o.y - 90, 'BAWK BAWK BAWK!', 1300); });
-    this.tweens.add({ targets: s, y: y - 24, duration: 170, yoyo: true, repeat: -1, ease: 'Sine.Out' });
-    await tween(this, { targets: [s, sh], x: right, duration: 2500 }); this.tweens.killTweensOf(s); s.destroy(); sh.destroy(); await wait(this, 3000); this.samOut = false;
+    let sam = this.actor('sam'); const lives = !!sam; if (sam?.busy) return; this.samOut = true; achieve('sam');
+    if (!sam) { const o = this.stand('sam_run0', -80, 300, 32); sam = new Actor('sam', o, { x: -80 * U, y: 300 * U, key: 'sam_run0' }, k => this.artScale(k, 32)); this.cast.push(sam); }
+    const it = sam; await this.run([it], p => chase(this.farm, p, it, b, lives)); if (!lives) { this.cast = this.cast.filter(q => q !== it); it.img.destroy(); it.sh.destroy(); }
+    this.hens.forEach(h => { h.v = undefined; if (h.mode === 'flee') h.t = 0; }); await wait(this, 2500); this.samOut = false;
   }
   private piperRun(): void {
-    const y = (Math.random() < .5 ? 132 : 320) * U, x0 = this.cx + view.W / 2 + 170, x1 = this.cx - view.W / 2 - 170, p = this.add.image(x0, y, 'piper_1').setOrigin(.5, .97).setDepth(10 + y); p.setScale(96 / p.height); let caught = false;
-    bubble(this, this.cx + view.W / 4, y - 120, pick(["*yip yip!* Can't catch me!", '*howwwl!*', 'Ooh, what are we doing over here?']), 1600); sfx.bark();
+    const y = (Math.random() < .5 ? 132 : 320) * U, x0 = this.cx + this.vw / 2 + 170, x1 = this.cx - this.vw / 2 - 170, p = this.add.image(x0, y, 'piper_1').setOrigin(.5, .97).setDepth(10 + y); p.setScale(96 / p.height); let caught = false;
+    bubble(this, this.cx + this.vw / 4, y - 120, pick(["*yip yip!* Can't catch me!", '*howwwl!*', 'Ooh, what are we doing over here?']), 1600); sfx.bark();
     this.tweens.add({ targets: p, y: y - 30, duration: 230, yoyo: true, repeat: -1, ease: 'Sine.Out' }); this.tweens.add({ targets: p, x: x1, duration: 4600, onComplete: () => { this.tweens.killTweensOf(p); p.destroy(); } });
     p.setInteractive(new Phaser.Geom.Rectangle(-60, -60, p.width + 120, p.height + 120), Phaser.Geom.Rectangle.Contains).on('pointerdown', () => { if (caught || this.busy || this.placing) return; caught = true; save.coins += 15; flush(); refreshPills(); sfx.coin(); bubble(this, p.x, p.y - 110, 'Hey! I was stealing those! (+15 coins)', 2000); if (bump('piper') >= 3) achieve('piper'); });
   }
@@ -271,6 +305,7 @@ export class Hub extends Phaser.Scene {
     else if (open === 'cafe') this.cafe();
     else if (giftReady() && save.level > 1 && !won) giftPopup();
     if (openTasks(save.tasks).length === 0 && save.tasks.finale === undefined) await this.finale();
+    if (save.tasks.drift !== undefined && matchMedia('(pointer: coarse)').matches && once('tip_zoom')) toast('s_scope', 'Pinch to zoom', 'Get up close, or see more of the farm');
   }
   /** Chapter 2 opens the moment Chapter 1 is done, including for a farm that finished it before this update. */
   private async chapter2(): Promise<void> {
@@ -282,13 +317,13 @@ export class Hub extends Phaser.Scene {
     const p = popup('Happy New Year!', {}, el('div', 'row', img('vsparkle_0', 'hero'), img('i_scrap', 'hero'), img('lsparkle_0', 'hero')), el('p', '', "Chapter 2 complete! You got the second piece of the letter, a golden egg, 300 coins, and matching party sparkles for Vanessa and Lana. Ryan got a bow tie. The road keeps going, and so does the story..."), button('btn gold', () => p.close(), 'Bawk bawk!'));
     this.fireworks(14);
   }
-  private fireworks(n: number): void { for (let i = 0; i < n; i++) this.time.delayedCall(i * 260, () => { const x = this.cx + (Math.random() - .5) * view.W * .8, y = this.cy - H * .25 + (Math.random() - .5) * H * .3; const e = this.add.particles(x, y, 'fx_spark', { lifespan: 1100, speed: { min: 140, max: 380 }, gravityY: 120, scale: { start: .7, end: 0 }, emitting: false, tint: [pick([0xffd35c, 0xff6f91, 0x8fd6ff, 0x9dffb0])] }).setDepth(5300); e.explode(34); sfx.make(); this.time.delayedCall(1300, () => e.destroy()); }); }
+  private fireworks(n: number): void { for (let i = 0; i < n; i++) this.time.delayedCall(i * 260, () => { const x = this.cx + (Math.random() - .5) * this.vw * .8, y = this.cy - this.vh * .25 + (Math.random() - .5) * this.vh * .3; const e = this.add.particles(x, y, 'fx_spark', { lifespan: 1100, speed: { min: 140, max: 380 }, gravityY: 120, scale: { start: .7, end: 0 }, emitting: false, tint: [pick([0xffd35c, 0xff6f91, 0x8fd6ff, 0x9dffb0])] }).setDepth(5300); e.explode(34); sfx.make(); this.time.delayedCall(1300, () => e.destroy()); }); }
   private async doTask(t: Task, choice: number): Promise<void> {
     if (this.busy || save.tasks[t.id] !== undefined || save.stars < t.cost) return;
-    this.busy = true;
+    this.busy = true; this.cutAll();
     if (t.scene) { await playStory(t.id === 'party' ? STORY.party : STORY.hunt); this.scene.start(t.scene, { set: t.id === 'party' ? 'party' : 'chicks' }); return; } // charged only once the scene is finished
     if (!finishJob(t, choice)) { this.busy = false; return; } refreshPills();
-    const [x, y, h] = SPOT[t.id]; await this.glide(x * U, (y - h / 2) * U); await wait(this, 150);
+    const [x, y, h] = SPOT[t.id]; await this.glide(x * U, (y - h / 2) * U, 600, 1); await wait(this, 150);
     const old = this.objs[t.id]; sfx.build(); this.poof(x * U, (y - h * .3) * U, h * U * .6); if (old) this.tweens.add({ targets: old[0], angle: { from: -2, to: 2 }, duration: 60, yoyo: true, repeat: 5 }); await wait(this, 620); sfx.build(); this.poof(x * U, (y - h * .45) * U, h * U * .8); await wait(this, 160); old?.forEach(o => o.destroy()); delete this.objs[t.id];
     if (t.id === 'fence' || t.id === 'gate') this.drawFence(); else if (t.pick) this.prop(t.id, t.pick[choice].art); else if (!['drift', 'road', 'mac', 'invite'].includes(t.id)) this.building(t.id);
     if (t.id === 'coop') this.hud(); const now = this.objs[t.id]?.[0]; if (now) { const s = now.scaleX; now.setScale(s * 1.1, s * .5); sfx.star(); await tween(this, { targets: now, scaleX: s, scaleY: s, duration: 700, ease: 'Elastic.Out' }); } this.stars(x * U, (y - h / 2) * U);
@@ -309,7 +344,7 @@ export class Hub extends Phaser.Scene {
   }
   // ---------- Chapter 2: café, goat pen, mill ----------
   private cafe(): void {
-    if (this.busy || this.placing || this.acting) return;
+    if (this.busy || this.placing) return;
     cafePopup({ changed: () => { this.drawCustomers(); this.refreshHud(); }, gather: o => this.gather(o), kitchen: () => kitchenPopup(() => { this.drawCustomers(); this.refreshHud(); }) });
   }
   /** Everything that helps with one order, in one place. */
@@ -356,48 +391,55 @@ export class Hub extends Phaser.Scene {
     if (d.getMonth() === 11 && d.getDate() === 31 && d.getHours() === 23 && d.getMinutes() === 59 && s >= 50) { bubble(this, this.cx, this.cy - 60, `${60 - s}!`, 900, 60).setDepth(5500); return; }
     if (d.getMonth() === 0 && d.getDate() === 1 && d.getHours() === 0 && d.getMinutes() < 15 && Date.now() - this.nye > 25_000) { const first = !this.nye; this.nye = Date.now(); this.fireworks(10); if (first) { sfx.win(); bubble(this, this.cx, this.cy - 60, 'HAPPY NEW YEAR! Bawk bawk!', 3000, 52).setDepth(5500); } }
   }
-  private person(who: string): Phaser.GameObjects.Image | undefined { return this.people.find(o => o.getData('who') === who); }
-  private hop(o: Phaser.GameObjects.Image, ms = 2200): void { this.tweens.add({ targets: o, y: o.y - 14, duration: 180, yoyo: true, repeat: Math.floor(ms / 360) }); }
-  /** Tap Lana ten times and every chicken on the farm falls in line behind her. */
-  private async parade(lana: Phaser.GameObjects.Image): Promise<void> {
-    if (this.acting) return; this.acting = true; sfx.giggle(); this.speak(lana.x, lana.y - lana.displayHeight - 6, 'BAWK! Follow me, everybody!', 2200); achieve('parade');
-    const line = this.hens.slice(0, 9); line.forEach((b, i) => { b.mode = 'walk'; b.t = 9000; b.tx = lana.x - (i + 1) * 70; b.ty = lana.y + 10; });
-    this.parading = true; await wait(this, 2600); const x0 = lana.x; this.hop(lana, 4000); line.forEach(b => this.face(b, b.h.a));
-    await tween(this, { targets: lana, x: x0 + 360, duration: 4000, ease: 'Sine.InOut', onUpdate: () => line.forEach((b, i) => { b.mode = 'walk'; b.tx = lana.x - (i + 1) * 70; b.ty = lana.y + 10 + Math.sin(i) * 10; }) });
-    sfx.bawk(); bubble(this, lana.x, lana.y - 140, '*proud little chicken noises*', 1800); await tween(this, { targets: lana, x: x0, duration: 1800, ease: 'Sine.InOut' }); line.forEach(b => { b.mode = 'idle'; b.t = 600; }); this.parading = false; this.acting = false;
+  // ---------- scenes with the family ----------
+  /** Play a scene. It always ends with everyone home, however it ends. */
+  private async run(cast: Actor[], fn: (p: Play) => Promise<void>): Promise<void> {
+    const p = new Play(this, cast); this.plays.add(p); let cut = false;
+    try { await fn(p); } catch (e) { if (e !== CUT) console.error(e); cut = true; }
+    if (this.plays.delete(p) || !cut) { p.end(); p.cast.forEach(a => { if (a.img.active && !a.play) a.reset(); }); }
   }
+  /** Stop every scene right now: something under it is about to change. */
+  private cutAll(): void { this.before = this.shot = null; const all = [...this.plays]; this.plays.clear(); all.forEach(p => { const who = [...p.cast]; p.cut(); who.forEach(a => { if (a.img.active) a.reset(); }); }); }
+  /** What people have to walk around, on the sketch. */
+  private boxes(): Box[] {
+    const out: Box[] = [], add = (o: Phaser.GameObjects.Image | undefined, k: number, deep: number) => { if (o?.active) { const w = o.displayWidth * k / 2 / U, x = o.x / U, y = o.y / U; out.push([x - w, y - deep, x + w, y + 1]); } };
+    for (const id of ['coop', 'barn', 'cook', 'market', 'cafe', 'goats', 'mill', 'stage']) add(this.objs[id]?.[0], .8, 24); for (const id of ['drift', 'road', 'snow', 'tree', 'cocoa', 'deco']) add(this.objs[id]?.[0], .7, 10); Object.values(this.decor).forEach(a => add(a[0] as Phaser.GameObjects.Image, .7, 9)); return out;
+  }
+  private inView(x: number, y: number): boolean { return Math.abs(x - this.cx) < this.vw / 2 + 110 && y > this.cy - this.vh / 2 - 20 && y < this.cy + this.vh / 2 + 190; }
+  /** The walk from an actor to a spot: how long, and whether it stays clear of everything it should. */
+  private way(a: Actor, x: number, y: number): { long: number; ok: boolean } {
+    const from: Pt = [a.x / U, a.y / U], to: Pt = [x / U, y / U], all = this.boxes(), w = route(from, to, all), solid = all.filter(b => !clear(from, from, [b]) || !clear(to, to, [b]) ? false : true); let long = 0, ok = true;
+    for (let i = 1; i < w.length; i++) { long += Math.hypot(w[i][0] - w[i - 1][0], w[i][1] - w[i - 1][1]); if (!clear(w[i - 1], w[i], solid)) ok = false; } return { long: long * U, ok };
+  }
+  private farm: Farm = ((h: Hub): Farm => ({
+    scene: h, U, get hens() { return h.hens; }, actor: w => h.actor(w), film: at => h.film(at), cutTo: () => h.cutTo(), pic: (key, x, y) => h.add.image(x, y, key).setOrigin(.5, .97).setScale(h.artScale(key, 40)), look: (x, y) => h.inView(x, y), glow: () => h.decor.lantern?.[2] as Phaser.GameObjects.Image | undefined, poof: (x, y, r) => h.poof(x, y, r, .55), stars: (x, y) => h.stars(x, y),
+    go: (p, a, x, y, g) => a.go(p, [x, y], g, h.boxes(), U, (q, r) => h.inView(q, r)),
+    far: (a, x, y) => h.way(a, x, y).long,
+    free: (x, y, but) => { const q: Pt = [x / U, y / U], mine = but && [but.x / U, but.y / U]; return q[0] > 16 && q[0] < 884 && clear(q, q, h.boxes().filter(b => !mine || Math.abs((b[0] + b[2]) / 2 - mine[0]) > 1 || Math.abs(b[3] - 1 - mine[1]) > 1)); },
+    say: (a, text, ms) => a.speak(bubble(h, a.x, a.top - 6, text, ms, 26, 330, ROOF)), caw: (b, text, ms) => { bubble(h, b.o.x, b.o.y - b.size - 4, text, ms, 26, 330, ROOF); },
+    rest: a => { const busy = [...h.people, h.objs.snow?.[0], h.objs.tree?.[0]].filter(o => !!o?.active && o !== a.img); return Object.values(NODES).map(([x, y]) => [x * U, y * U] as Pt).filter(([x, y]) => y < 480 * U && busy.every(o => Math.hypot(o!.x - x, o!.y - y) > 62 * U)).sort((p, q) => Math.hypot(p[0] - a.x, p[1] - a.y) - Math.hypot(q[0] - a.x, q[1] - a.y))[0] ?? [a.x, a.y]; },
+    scatter: ms => h.hens.forEach(b => { if (ms) { b.mode = 'flee'; b.t = ms; h.goTo(b, true); h.face(b, b.h.a); } else { b.mode = 'idle'; b.t = 700 + Math.random() * 900; b.o.setAngle(0); } }),
+  }))(this);
   /** Some decorations get the family doing things. Returns true when it handled the tap. */
   private act(id: string, o: Phaser.GameObjects.Image): boolean {
-    if (this.acting) return true; const top = o.y - o.displayHeight, done = (ms: number) => { this.acting = true; this.time.delayedCall(ms, () => { this.acting = false; }); };
-    const guest = (key: string, x: number, y: number, h: number) => { const g = this.add.image(x, y, key).setOrigin(.5, .97).setDepth(o.depth + 2); g.setScale(h * U / g.height); return g; };
-    switch (id) {
-      case 'swing': { done(3200); const l = guest(WEAR_ART[save.wear.lana]?.[1] ?? 'lana_2', o.x - o.displayWidth * .18, o.y - o.displayHeight * .18, 30); l.setOrigin(.5, 1.6); sfx.giggle(); this.speak(o.x, top, 'Wheeeee! Higher!', 2400); this.tweens.add({ targets: l, angle: { from: -16, to: 16 }, duration: 520, yoyo: true, repeat: 2, ease: 'Sine.InOut', onComplete: () => l.destroy() }); return true; }
-      case 'fire': { done(2400); const e = this.add.particles(o.x, o.y - o.displayHeight * .4, 'fx_spark', { lifespan: 700, speedY: { min: -300, max: -140 }, speedX: { min: -70, max: 70 }, scale: { start: .7, end: 0 }, emitting: false, tint: [0xffb54a, 0xff6a2a, 0xffe08a] }).setDepth(o.depth + 3); e.explode(30); this.time.delayedCall(900, () => e.destroy()); this.speak(o.x, top, 'Ryan: "Perfectly golden. Okay. It\'s on fire."', 2600); return true; }
-      case 'bench': { done(1800); for (let i = 0; i < 3; i++) { const h = this.add.image(o.x + (i - 1) * 30, top, 'i_heart').setDepth(5000).setScale(.2); this.tweens.add({ targets: h, y: top - 160 - i * 30, alpha: { from: 1, to: 0 }, scale: .32, duration: 1600, delay: i * 200, ease: 'Sine.Out', onComplete: () => h.destroy() }); } this.speak(o.x, top - 40, 'Room for two. Or three.', 1800); return true; }
-      case 'hay': { done(2600); sfx.woof(); const a = guest('ace_1', o.x - 220, o.y, 24); this.tweens.add({ targets: a, x: o.x, duration: 700, ease: 'Sine.In' }); this.tweens.add({ targets: a, y: a.y - 90, duration: 350, yoyo: true, ease: 'Sine.Out', onComplete: () => { a.destroy(); this.poof(o.x, o.y - o.displayHeight / 2, 60); sfx.make(); this.speak(o.x, top, '*WOOF!* (Best. Pile. Ever.)', 1800); } }); return true; }
-      case 'sled': { done(4200); sfx.giggle(); const v = guest(WEAR_ART[save.wear.vanessa]?.[0] ?? 'vanessa_3', o.x - 10, o.y - 6, 50), l = guest(WEAR_ART[save.wear.lana]?.[1] ?? 'lana_2', o.x + 26, o.y - 4, 30), x0 = o.x; this.speak(o.x, top - 110, 'Wheeeee!', 1600);
-        this.tweens.add({ targets: [o, v, l], x: '+=320', duration: 1500, ease: 'Quad.In', yoyo: true, hold: 500, onUpdate: () => (o.getData('sh') as Phaser.GameObjects.Image).setX(o.x), onComplete: () => { v.destroy(); l.destroy(); o.setX(x0); } }); return true; }
-      case 'doghouse': { done(2600); const piper = Math.random() < .25, d = guest(piper ? 'piper_0' : 'sam_5', o.x + o.displayWidth * .45, o.y + 4, 24); sfx[piper ? 'bark' : 'woof'](); this.speak(o.x, top, piper ? "Piper: \"This is MY house now.\"" : 'Sam: "Zzzzz..."', 2200); this.time.delayedCall(2500, () => d.destroy()); return true; }
-      case 'fort': { const ryan = this.person('ryan'); if (!ryan) return false; done(2000); const b = this.add.image(o.x, top, 'fx_dot').setTint(0xffffff).setScale(1.4).setDepth(5000), c = { t: 0 }, x0 = b.x, y0 = b.y, x1 = ryan.x, y1 = ryan.y - ryan.displayHeight * .8;
-        this.tweens.add({ targets: c, t: 1, duration: 700, onUpdate: () => { b.setPosition(x0 + (x1 - x0) * c.t, y0 + (y1 - y0) * c.t - Math.sin(c.t * Math.PI) * 160); }, onComplete: () => { b.destroy(); this.poof(x1, y1, 40); sfx.tap(); this.squish(ryan); this.speak(ryan.x, ryan.y - ryan.displayHeight, 'HEY! Who threw that?!', 1800); this.speak(o.x, top, '*giggle*', 1200); } }); return true; }
-      case 'feeder': { done(2600); for (let i = 0; i < 2; i++) { const bird = this.add.ellipse(o.x - 300 + i * 600, top - 120, 22, 16, 0xc8202a).setDepth(5000); this.tweens.add({ targets: bird, x: o.x + (i ? 20 : -20), y: top + 20, duration: 900, ease: 'Sine.Out' }); this.tweens.add({ targets: bird, scaleY: .6, duration: 90, yoyo: true, repeat: 9 }); this.time.delayedCall(2400, () => bird.destroy()); } this.speak(o.x, top - 30, 'Two little cardinals! *tweet tweet*', 2200); return true; }
-      case 'scope': { done(3600); const sky = this.add.rectangle(this.cx, this.cy, view.W + 40, H + 40, 0x0d1633, 0).setDepth(5400); this.tweens.add({ targets: sky, fillAlpha: .82, duration: 400, yoyo: true, hold: 2400, onComplete: () => sky.destroy() });
-        for (let i = 0; i < 22; i++) { const t = i / 22 * Math.PI * 2, x = 16 * Math.sin(t) ** 3, y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)); const st = this.add.image(this.cx + x * 14, this.cy - 40 + y * 14, 'fx_spark').setDepth(5401).setScale(0).setTint(0xfff1b0); this.tweens.add({ targets: st, scale: .45, duration: 300, delay: 300 + i * 60, yoyo: true, hold: 1600 - i * 30, onComplete: () => st.destroy() }); }
-        this.time.delayedCall(900, () => bubble(this, this.cx, this.cy + 170, 'Look! The stars made a heart.', 2000).setDepth(5402)); return true; }
-    }
-    return false;
+    const top = o.y - o.displayHeight, m = MOMENTS[id]; if (!m) return false;
+    if (id === 'fire') { const e = this.add.particles(o.x, o.y - o.displayHeight * .4, 'fx_spark', { lifespan: 700, speedY: { min: -300, max: -140 }, speedX: { min: -70, max: 70 }, scale: { start: .7, end: 0 }, emitting: false, tint: [0xffb54a, 0xff6a2a, 0xffe08a] }).setDepth(o.depth + 3); e.explode(30); this.time.delayedCall(900, () => e.destroy()); }
+    if (this.showing.has(id)) return true; const cast = m.need.map(w => this.actor(w)); if (cast.some(a => !a)) return false;
+    if (cast.some(a => a!.busy)) { this.speak(o.x, top, "Everybody's busy. Give them a minute.", 1600); return true; }
+    this.showing.add(id); this.piperT = Math.max(this.piperT, 30_000); void this.run(cast as Actor[], p => m.play(this.farm, p, o)).then(() => this.showing.delete(id)); return true;
   }
-  private poof(x: number, y: number, r: number): void { const e = this.add.particles(x, y, 'fx_dot', { lifespan: 800, speed: { min: r * .5, max: r * 1.7 }, scale: { start: 1.7, end: .3 }, alpha: { start: .95, end: 0 }, emitting: false, tint: [0xffffff, 0xe9e4f5, 0xf4e6cf] }).setDepth(3800); e.explode(30); this.time.delayedCall(1200, () => e.destroy()); }
+  private poof(x: number, y: number, r: number, big = 1.7): void { const e = this.add.particles(x, y, 'fx_dot', { lifespan: 800, speed: { min: r * .5, max: r * 1.7 }, scale: { start: big, end: .3 }, alpha: { start: .95, end: 0 }, emitting: false, tint: [0xffffff, 0xe9e4f5, 0xf4e6cf] }).setDepth(3800); e.explode(30); this.time.delayedCall(1200, () => e.destroy()); }
   private stars(x: number, y: number): void { const e = this.add.particles(x, y, 'fx_spark', { lifespan: 1000, speed: { min: 120, max: 420 }, gravityY: 300, rotate: { min: 0, max: 360 }, scale: { start: .8, end: 0 }, emitting: false, tint: [0xffd35c, 0xffffff, 0xff8f7a, 0x8fd6a4] }).setDepth(5200); e.explode(26); this.time.delayedCall(1300, () => e.destroy()); }
 
   update(time: number, dt: number): void {
-    const d = Math.min(dt, 50);
+    const d = Math.min(dt, 50); this.cast.forEach(a => a.sync(time));
+    if (this.shot && !this.busy && !this.placing) { const [x, y, z] = this.shot(), k = 1 - Math.exp(-d / 330); this.look(this.cx + (x - this.cx) * k, this.cy + (y - this.cy) * k, this.z + (z - this.z) * k); }
     if (!this.input.activePointer.isDown && Math.abs(this.vel.x) + Math.abs(this.vel.y) > .2 && !this.busy) { this.look(this.cx + this.vel.x, this.cy + this.vel.y); const f = Math.pow(.994, d); this.vel.x *= f; this.vel.y *= f; }
     this.piperT -= d; if (this.piperT < 0) { this.piperT = 70000 + Math.random() * 60000; if (!this.busy && !this.placing && !root().querySelector('.veil,.story')) this.piperRun(); }
     for (const b of this.hens) {
       b.t -= d; const dx = b.tx - b.o.x, dy = b.ty - b.o.y, dist = Math.hypot(dx, dy);
       if (b.mode === 'walk' || b.mode === 'flee') {
-        const v = (b.mode === 'flee' ? 290 : this.parading ? 150 : 52) * d / 1000; if (dist > 4) { b.o.x += dx / dist * Math.min(v, dist); b.o.y += dy / dist * Math.min(v, dist); if (Math.abs(dx) > 3) b.o.setFlipX(dx < 0); b.o.setAngle(Math.sin(time / (b.mode === 'flee' ? 45 : 110) + b.phase) * (b.mode === 'flee' ? 11 : 5)); } else if (b.mode === 'flee' && b.t > 0) this.goTo(b, true); else { b.mode = 'idle'; b.t = 600 + Math.random() * 1400; b.o.setAngle(0); }
+        const v = (b.v ?? (b.mode === 'flee' ? 290 : 52)) * d / 1000; if (dist > 4) { b.o.x += dx / dist * Math.min(v, dist); b.o.y += dy / dist * Math.min(v, dist); if (Math.abs(dx) > 3) b.o.setFlipX(dx < 0); b.o.setAngle(Math.sin(time / (b.mode === 'flee' ? 45 : 110) + b.phase) * (b.mode === 'flee' ? 11 : 5)); } else if (b.mode === 'flee' && b.t > 0) this.goTo(b, true); else { b.mode = 'idle'; b.t = 600 + Math.random() * 1400; b.o.setAngle(0); }
       } else if (b.t <= 0) {
         const r = Math.random(); b.o.setAngle(0); if (r < .5) { b.mode = 'walk'; this.face(b, b.h.a); this.goTo(b); } else if (r < .8) { b.mode = 'peck'; this.face(b, b.h.b); b.o.setFlipX(!b.o.flipX && Math.random() < .5); b.t = 1600 + Math.random() * 1600; } else { b.mode = 'idle'; this.face(b, b.h.a); b.t = 900 + Math.random() * 1800; }
       } else if (b.mode === 'peck') b.o.setAngle(Math.sin(time / 90 + b.phase) * 4);

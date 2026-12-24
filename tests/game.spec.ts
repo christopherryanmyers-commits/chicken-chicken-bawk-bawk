@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 const HASH = 'aa99a404b865b8dfbeed83b7ff711c2db3a042ff1ad729d5d5810d8e1f36a1a9';
-const seen = Object.fromEntries(['intro', 'welcome', 'firstStar', ...['match3', 'match4', 'crate', 'snow', 'chick', 'ice'].map(x => 'tip_' + x)].map(k => [k, 1]));
+const seen = Object.fromEntries(['intro', 'welcome', 'firstStar', 'tip_zoom', ...['match3', 'match4', 'crate', 'snow', 'chick', 'ice'].map(x => 'tip_' + x)].map(k => [k, 1]));
 const day = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const base = () => ({ v: 2, seen, giftDay: day() }) as Record<string, any>;
 let errors: string[] = [];
@@ -135,7 +135,7 @@ for (const round of [1, 2, 3]) test(`farm speech bubbles never land under the co
   await start(page, { ...base(), level: 5, tasks: { drift: 0, coop: 0, cook: 0 } }); await page.locator('[data-id=play]').waitFor(); await page.waitForFunction(() => (window as any).__cc.game.scene.getScene('Hub').people.length === 5);
   for (let i = 0; i < 5; i++) for (const [cx, cy] of [[0, 0], [1015, 630], [2100, 1515]]) {
     const r = await page.evaluate(async ([n, x, y]) => {
-      const h = (window as any).__cc.game.scene.getScene('Hub'), v = (window as any).__cc.view, find = () => h.children.list.filter((o: any) => o.type === 'Container' && o.depth === 5000); h.look(x, y); find().forEach((o: any) => o.destroy()); h.dragged = 0; h.people[n].emit('pointerup');
+      const h = (window as any).__cc.game.scene.getScene('Hub'), v = (window as any).__cc.view, find = () => h.children.list.filter((o: any) => o.type === 'Container' && o.depth >= 5000); h.look(x, y); find().forEach((o: any) => o.destroy()); h.dragged = 0; h.people[n].emit('pointerup');
       const t0 = performance.now(); while (!(find()[0]?.scale >= .999 && !h.tweens.getTweensOf(find()[0]).some((t: any) => t.data[0].key === 'scale' && t.progress < 1))) { if (performance.now() - t0 > 4000) return 'no bubble'; await new Promise(q => requestAnimationFrame(q)); }
       const b = find()[0].getBounds(), c = h.cameras.main, X = (q: number) => (q - c.worldView.x) * c.zoom / v.dpr, Y = (q: number) => (q - c.worldView.y) * c.zoom / v.dpr, box = { l: X(b.x), r: X(b.right), t: Y(b.y), b: Y(b.bottom) };
       if (box.l < 0 || box.t < 0 || box.r > innerWidth || box.b > innerHeight) return `off screen ${JSON.stringify(box)}`; for (const e of document.querySelectorAll('.pill,.round')) { const q = e.getBoundingClientRect(); if (box.l < q.right && q.left < box.r && box.t < q.bottom && q.top < box.b) return `under ${e.getAttribute('aria-label')}`; } return 'ok';
@@ -373,4 +373,92 @@ for (const [w, h] of SIZES3) test(`the X closes every menu on the first tap, eve
     expect(r.y, `${id}: the X is in the iPhone's strip`).toBeGreaterThan(30); expect(r.title, `${id}: the X touches the title`).toBe(false); expect(r.bottom, `${id}: runs off the bottom`).toBeLessThanOrEqual(h); expect(r.top, id).toBeGreaterThanOrEqual(0);
     await page.touchscreen.tap(r.x + dx, r.y + dy); await expect(page.locator('.veil'), `${id} at ${dx},${dy}`).toHaveCount(0, { timeout: 1500 });
   }
+});
+
+// ---------- Zoom ----------
+/** Two real fingers on the glass, moving from gap a to gap b around (x, y). */
+async function pinch(page: Page, x: number, y: number, a: number, b: number) {
+  const t = await page.context().newCDPSession(page), at = (g: number) => [{ x: x - g / 2, y, id: 0 }, { x: x + g / 2, y, id: 1 }], send = (type: string, pts: object[]) => t.send('Input.dispatchTouchEvent', { type: type as any, touchPoints: pts as any });
+  await send('touchStart', at(a).slice(0, 1)); await send('touchStart', at(a)); for (let i = 1; i <= 8; i++) { await send('touchMove', at(a + (b - a) * i / 8)); await page.waitForTimeout(16); } await send('touchEnd', at(b).slice(0, 1)); await send('touchEnd', []); await t.detach(); await page.waitForTimeout(80);
+}
+const cam = (page: Page) => page.evaluate(() => { const h = (window as any).__cc.game.scene.getScene('Hub'), c = h.cameras.main; c.preRender(); const w = c.worldView; return { z: h.z as number, l: w.x, t: w.y, r: w.right, b: w.bottom, floor: h.floor() as number, bubbles: h.children.list.filter((o: any) => o.type === 'Container' && o.depth >= 5000).length }; });
+for (const [w, h] of SIZES3) for (const gate of [true, false]) test(`pinch zoom stops at the map's edges and gets close enough to see faces at ${w}x${h}, gate ${gate ? 'open' : 'shut'}`, async ({ page }) => {
+  await page.setViewportSize({ width: w, height: h }); await start(page, gate ? ch2({ tasks: { gate: 0, road: 0, cafe: 0 }, seen: SEEN2 }) : { ...base(), level: 5, tasks: { drift: 0, coop: 0, cook: 0 } }); await page.locator('[data-id=play]').waitFor(); await page.waitForTimeout(400);
+  const inside = async (tag: string) => { const c = await cam(page); expect(c.l, tag).toBeGreaterThanOrEqual(-1.5); expect(c.t, tag).toBeGreaterThanOrEqual(-1.5); expect(c.r, tag).toBeLessThanOrEqual(2101.5); expect(c.b, tag).toBeLessThanOrEqual(c.floor + 1.5); expect(c.bubbles, `${tag}: a pinch is not a tap`).toBe(0); return c; };
+  for (let i = 0; i < 3; i++) await pinch(page, w / 2, h / 2, 260, 50); const out = await inside('out'); expect(out.r - out.l).toBeGreaterThan(2098); expect(out.z).toBeLessThan(1);
+  for (const [x, y] of [[w * .3, h * .35], [w * .7, h * .7]]) { for (let i = 0; i < 4; i++) await pinch(page, x, y, 60, 240); const c = await inside('in'); expect(c.z).toBeCloseTo(2.6, 1); for (let i = 0; i < 3; i++) await pinch(page, x, y, 260, 50); await inside('out again'); }
+});
+test('pinching keeps the spot between her fingers in place, and one finger still slides the farm', async ({ page }) => {
+  await start(page, ch2({ tasks: { gate: 0, road: 0 }, seen: SEEN2 })); await page.locator('[data-id=play]').waitFor(); await page.waitForTimeout(400); const under = (x: number, y: number) => page.evaluate(([a, b]) => { const h = (window as any).__cc.game.scene.getScene('Hub'), v = (window as any).__cc.view, p = h.cameras.main.getWorldPoint(a * v.dpr, b * v.dpr); return { x: p.x, y: p.y }; }, [x, y]);
+  const a = await under(420, 200); await pinch(page, 420, 200, 100, 180); const b = await under(420, 200); expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(12);
+  const c = await cam(page), t = await page.context().newCDPSession(page), f = (type: string, x?: number) => t.send('Input.dispatchTouchEvent', { type: type as any, touchPoints: x ? [{ x, y: 200 }] : [] }); await f('touchStart', 500); for (const x of [470, 440, 400]) { await f('touchMove', x); await page.waitForTimeout(16); } await f('touchEnd'); await page.waitForTimeout(300); expect((await cam(page)).l).toBeGreaterThan(c.l + 40);
+});
+test('speech bubbles keep the same size on screen at any zoom', async ({ page }) => {
+  await start(page, ch2({ tasks: { gate: 0, road: 0 }, seen: SEEN2 })); await page.waitForFunction(() => (window as any).__cc.game.scene.getScene('Hub').people?.length === 5); const seenAt: number[] = [];
+  for (const z of [.8, 1, 2.6]) seenAt.push(await page.evaluate(async q => { const h = (window as any).__cc.game.scene.getScene('Hub'), v = (window as any).__cc.view, p = h.people[0]; h.look(p.x, p.y - 60, q); h.speak(p.x, p.y - p.displayHeight, 'Bawk bawk!', 1500); await new Promise(r => setTimeout(r, 900)); const b = h.children.list.filter((o: any) => o.type === 'Container' && o.depth >= 5000).pop(), r = b.getBounds(), out = r.height * h.cameras.main.zoom / v.dpr; await new Promise(r => setTimeout(r, 1300)); return out; }, z));
+  for (const s of seenAt) expect(Math.abs(s - seenAt[1])).toBeLessThan(2);
+});
+
+// ---------- Family scenes ----------
+type Seen = { most: Record<string, number>; far: Record<string, number>; said: string[] };
+/** Watches every frame: how many pictures of each person there are, how far they went, and what got said. */
+const watch = (page: Page) => page.evaluate(() => { const h = (window as any).__cc.game.scene.getScene('Hub'), w = (window as any).__w = { most: {}, far: {}, said: [] } as any;
+  const who = (k: string) => /^(ryan|rcook|rbow)/.test(k) ? 'ryan' : /^(lana|lapron|lpjs|lsparkle)/.test(k) ? 'lana' : /^sam_/.test(k) ? 'sam' : /^ace_/.test(k) ? 'ace' : /^v(anessa|anchick|apron|sparkle|pjs)/.test(k) ? 'vanessa' : /^piper/.test(k) ? 'piper' : '';
+  h.events.on('update', () => { const n: any = {}; for (const o of h.children.list) { if (o.texture?.key === '__MISSING') w.said.push('MISSING PICTURE'); if (o.type === 'Image' && o.visible) { const k = who(o.texture.key); if (k) n[k] = (n[k] ?? 0) + 1; } if (o.type === 'Container' && o.depth >= 5000) { const t = o.list[1]?.text; if (t && !w.said.includes(t)) w.said.push(t); } } for (const k in n) w.most[k] = Math.max(w.most[k] ?? 0, n[k]); for (const a of h.cast) w.far[a.who] = Math.max(w.far[a.who] ?? 0, Math.hypot(a.x - a.home.x, a.y - a.home.y)); }); });
+const sights = (page: Page): Promise<Seen> => page.evaluate(() => (window as any).__w);
+const allHome = async (page: Page) => { await page.waitForFunction(() => (window as any).__cc.game.scene.getScene('Hub').plays.size === 0, undefined, { timeout: 45_000 }); const c = await page.evaluate(() => (window as any).__cc.game.scene.getScene('Hub').cast.map((a: any) => ({ who: a.who, off: Math.hypot(a.x - a.home.x, a.y - a.home.y), key: a.img.texture.key, home: a.home.key, busy: a.busy }))); for (const a of c) { expect(a.off, a.who).toBeLessThan(1); expect(a.key).toBe(a.home); expect(a.busy).toBe(false); } };
+const onFarm = async (page: Page, extra = {}) => { const errors: string[] = []; page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); await start(page, ch2({ tasks: { gate: 0, road: 0, cafe: 0 }, seen: SEEN2, decor: { fire: 5 }, ...extra })); await page.waitForFunction(() => (window as any).__cc.game.scene.getScene('Hub').people?.length === 5); await page.waitForTimeout(400); await watch(page); return errors; };
+const light = (page: Page) => page.evaluate(() => { const h = (window as any).__cc.game.scene.getScene('Hub'); h.dragged = 0; h.decor.fire[0].emit('pointerup'); });
+const pester = (page: Page) => page.evaluate(() => { const h = (window as any).__cc.game.scene.getScene('Hub'); for (let i = 0; i < 3; i++) { h.dragged = 0; h.hens[0].o.emit('pointerup'); } });
+for (const wear of ['ryan', 'ryancow', 'rcook', 'rbow']) test(`campfire: the real Ryan walks over, burns it and goes home, as ${wear}`, async ({ page }) => {
+  const errors = await onFarm(page, { wear: { ryan: wear, vanessa: 'vanessa', lana: 'lana' } }); await light(page); await page.waitForTimeout(500); await allHome(page); const s = await sights(page);
+  expect(s.far.ryan).toBeGreaterThan(200); expect(s.said).toContain("Perfectly golden. Okay. It's on fire."); for (const k in s.most) expect(s.most[k], `only one ${k}`).toBe(1); expect(errors).toEqual([]);
+});
+test('campfire endings take turns: Ace, then Lana, then just Ryan', async ({ page }) => {
+  test.setTimeout(120_000); const errors = await onFarm(page); for (const line of ['*GULP* (Perfectly golden.)', "We don't have to tell Mommy.", 'Extra crispy. Just how I like it.']) { await light(page); await page.waitForTimeout(500); await allHome(page); expect((await sights(page)).said).toContain(line); } const s = await sights(page); for (const k in s.most) expect(s.most[k], k).toBe(1); expect(errors).toEqual([]);
+});
+for (const cooked of [true, false]) test(`three chicken taps: one Sam ${cooked ? 'wakes up, chases and goes back to sleep' : 'drops by before he has moved in'}`, async ({ page }) => {
+  const errors: string[] = []; page.on('pageerror', e => errors.push(e.message)); await start(page, cooked ? ch2({ tasks: { gate: 0 }, seen: SEEN2 }) : { ...base(), level: 5, tasks: { drift: 0, coop: 0 }, seen: SEEN2 }); const n = cooked ? 5 : 4; await page.waitForFunction(q => (window as any).__cc.game.scene.getScene('Hub').people?.length === q, n); await page.waitForTimeout(400); await watch(page);
+  await pester(page); await page.waitForTimeout(600); await allHome(page); const s = await sights(page); expect(s.most.sam).toBe(1); expect(s.far.sam).toBeGreaterThan(300); expect(s.said).toContain('*WOOF WOOF!* (I just wanna say hi!)'); expect(await page.evaluate(() => (window as any).__cc.game.scene.getScene('Hub').cast.length)).toBe(n); expect(errors).toEqual([]);
+});
+test('scenes stop cleanly when an outfit changes, a decoration moves or a puzzle starts', async ({ page }) => {
+  const errors = await onFarm(page), hub = (fn: string) => page.evaluate(f => { const h = (window as any).__cc.game.scene.getScene('Hub'); new Function('h', f)(h); }, fn);
+  await light(page); await pester(page); await page.waitForTimeout(2500); await hub("h.drawPeople()"); await allHome(page);
+  await light(page); await page.waitForTimeout(3500); await hub("h.place('fire')"); await allHome(page); await page.locator('[data-id=placed]').tap();
+  await light(page); await page.waitForTimeout(3000); await hub("h.scene.start('Dance')"); await page.waitForTimeout(1500); const s = await sights(page); for (const k in s.most) expect(s.most[k], k).toBe(1); expect(errors).toEqual([]);
+});
+test('the camera follows a scene until she touches the screen', async ({ page }) => {
+  await onFarm(page); await light(page); await page.waitForTimeout(1800); const at = () => page.evaluate(() => { const h = (window as any).__cc.game.scene.getScene('Hub'); return { z: h.z as number, x: h.cx as number, shot: !!h.shot }; }); expect((await at()).z).toBeGreaterThan(1.4);
+  await page.touchscreen.tap(700, 180); await page.waitForTimeout(150); const a = await at(); expect(a.shot).toBe(false); await page.waitForTimeout(1200); const b = await at(); expect(Math.abs(a.z - b.z) + Math.abs(a.x - b.x)).toBeLessThan(2);
+});
+test('from home, everyone can walk to a campfire in any spot without going through anything', async ({ page }) => {
+  await onFarm(page, { tasks: Object.fromEntries([...Object.keys(ch2().tasks), 'gate', 'road', 'cafe', 'goats', 'mill', 'stage', 'cocoa', 'deco'].map(k => [k, 0])) });
+  const bad = await page.evaluate(() => { const h = (window as any).__cc.game.scene.getScene('Hub'), { SLOTS, save } = (window as any).__cc, f = h.farm, out: string[] = []; SLOTS.forEach((_: any, i: number) => { save.decor = { fire: i }; const o = h.drawDecor('fire'), sides = [1, -1].filter(d => f.free(o.x - d * 35 * f.U, o.y - 7 * f.U, o)); if (!sides.length) out.push(`slot ${i}: nowhere to stand`);
+    for (const who of ['ryan', 'lana', 'ace']) for (const d of sides) { const a = f.actor(who), w = h.way(a, o.x - d * 35 * f.U, o.y - 7 * f.U); if (!w.ok) out.push(`slot ${i}: ${who} walks through something`); } }); return out; }); expect(bad).toEqual([]);
+});
+/** What each thing on the farm gets the family to say, one line per ending. */
+const SCENES: Record<string, string[]> = {
+  bench: ['Room for two. Or three.', '*distant BAWK* ...Or that.'], swing: ["I'm good. I meant to do that.", 'Do NOT tell your mother.'], sled: ['Mommy needs a second.', 'So close.'], fort: ['Okay! I give up! You win!', '*CHOMP* (Got it!)'], hay: ['(How do I look?)', "(Found Ryan's other sock!)"],
+  doghouse: ['(Home sweet home.)', 'Piper: "It\'s MY house now."'], scope: ["That's an airplane.", 'I know what I said.'], stage: ['...Nobody saw that.', 'My knees say no.'], cocoa: ['Can I buy ten more?', 'Best cocoa in Chicken Town.', 'BAWK! Ace licked me!'], feeder: ['ACE.', "Nobody move. I'm a princess."], barn: ["We don't have a cow.", "Wrong house, buddy. Coop's over there."],
+  tree: ['Perfect.'], arch: ['*smooch*'], lantern: ['I hit it. That fixed it.'], cart: ['Worth it.'], coop: ['One at a time, ladies.'],
+};
+const DONE = Object.fromEntries(['gate', 'road', 'cafe', 'goats', 'mill', 'stage', 'cocoa', 'deco'].map(k => [k, 0]));
+const poke = (page: Page, id: string) => page.evaluate(k => { const h = (window as any).__cc.game.scene.getScene('Hub'); h.dragged = 0; (h.decor[k]?.[0] ?? h.objs[k][0]).emit('pointerup'); }, id);
+for (const [id, lines] of Object.entries(SCENES)) test(`${id}: the real family comes over, does it and goes home`, async ({ page }) => {
+  const errors = await onFarm(page, { tasks: DONE, decor: ['stage', 'cocoa', 'tree', 'arch', 'barn', 'coop'].includes(id) ? {} : { [id]: 5 } }); await page.evaluate(() => { (window as any).__cc.game.scene.getScene('Hub').piperT = 1e9; });
+  for (const line of lines) { await poke(page, id); await poke(page, id); expect(await page.evaluate(() => (window as any).__cc.game.scene.getScene('Hub').plays.size)).toBe(1); await page.waitForTimeout(400); await allHome(page); expect((await sights(page)).said).toContain(line); }
+  const s = await sights(page); expect(s.said).not.toContain('MISSING PICTURE'); for (const k in s.most) expect(s.most[k], `only one ${k}`).toBe(1); expect(errors).toEqual([]);
+});
+for (const id of ['fire', 'bench', 'swing', 'sled', 'fort', 'hay', 'doghouse', 'scope', 'lantern', 'cart', 'feeder']) test(`${id}: works in every spot on the farm, and stops cleanly halfway (fast forward)`, async ({ page }) => {
+  const errors = await onFarm(page, { tasks: DONE });
+  const bad = await page.evaluate(async id => {
+    const { game, SLOTS, save } = (window as any).__cc, h = game.scene.getScene('Hub'), out: string[] = []; h.piperT = 1e9; let now = performance.now(), dt = 50; game.loop.sleep(); h.tweens.getDelta = () => dt;
+    const step = async () => { now += dt; h.sys.step(now, dt); for (let i = 0; i < 6; i++) await Promise.resolve(); };
+    const settled = (tag: string, o: any, was: any) => { for (const a of h.cast) if (Math.hypot(a.x - a.home.x, a.y - a.home.y) > 1 || a.img.texture.key !== a.home.key || a.busy || a.hidden || a.size !== 1 || a.front || a.lift || a.tilt) out.push(`${tag}: ${a.who} is not back to normal`); if (Math.abs(o.x - was.x) > 1 || o.texture.key !== was.k || Math.abs(o.angle) > .1 || o.depth !== was.d || o.flipX) out.push(`${tag}: ${id} was not put back`); };
+    for (let slot = 0; slot < SLOTS.length; slot++) for (const stop of [0, 90]) {
+      save.decor = { [id]: slot }; const o = h.drawDecor(id), was = { x: o.x, k: o.texture.key, d: o.depth }, tag = `spot ${slot}${stop ? ' stopped' : ''}`; h.dragged = 0; h.showing.clear(); o.emit('pointerup'); if (!h.plays.size) { out.push(`${tag}: did not start`); continue; } let n = 0;
+      while (h.plays.size && n++ < 1600) { await step(); if (n % 5 === 0) for (const a of h.cast) if (a.x < 0 || a.x > 2100 || !Number.isFinite(a.x + a.y + a.lift + a.tilt)) { out.push(`${tag}: ${a.who} left the farm`); break; } if (n === stop) h.cutAll(); }
+      if (n >= 1600) { out.push(`${tag}: never finished`); h.cutAll(); } for (let i = 0; i < 12; i++) await step(); settled(tag, o, was);
+    } return [...new Set(out)]; }, id);
+  expect(bad).toEqual([]); expect(errors).toEqual([]);
 });

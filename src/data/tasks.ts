@@ -44,7 +44,7 @@ export const OUTFITS: { who: 'ryan' | 'vanessa' | 'lana'; id: string; art: strin
 /** Farm pose for whatever someone is wearing: [standing, cheering]. */
 export const WEAR_ART: Record<string, [string, string]> = {
   ryan: ['ryan_0', 'ryan_4'], ryancow: ['ryancow_0', 'ryancow_4'], rcook: ['rcook_0', 'rcook_1'], rbow: ['rbow_0', 'rbow_1'],
-  vanessa: ['vanessa_3', 'vanessa_4'], vanchick: ['vanchick_2', 'vanchick_4'], vapron: ['vapron_0', 'vpjs_1'], vpjs: ['vpjs_0', 'vpjs_1'], vsparkle: ['vsparkle_0', 'vpjs_1'],
+  vanessa: ['vanessa_3', 'vanessa_4'], vanchick: ['vanchick_2', 'vanchick_4'], vapron: ['vapron_0', 'vapron_yay'], vpjs: ['vpjs_0', 'vpjs_1'], vsparkle: ['vsparkle_0', 'vsparkle_yay'],
   lana: ['lana_0', 'lana_2'], farmer: ['lanaout_0', 'lanaout_1'], pink: ['lanaout_2', 'lanaout_1'], lapron: ['lapron_0', 'lapron_1'], lpjs: ['lpjs_0', 'lpjs_1'], lsparkle: ['lsparkle_0', 'lsparkle_1'],
 };
 export const twinning = (w: { vanessa: string; lana: string }): boolean => { const a = OUTFITS.find(o => o.id === w.vanessa)?.set; return !!a && a === OUTFITS.find(o => o.id === w.lana)?.set; };
