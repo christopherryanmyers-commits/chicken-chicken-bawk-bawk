@@ -17,6 +17,9 @@ Each rule has the mistake behind it and, where there is one, the test that guard
 
 ## Words and pictures
 10. **Words never cover what they explain, and nothing ever covers the words.** Pass a `look` to `playStory`/`talk`. Layering counts: *Kitchen Rush drew its cards over the instructions.* Tests: "every farm job…", "every how-to…", at three sizes.
+10b. **Whoever is talking is on screen, all of them.** *At the fence, Piper spoke from above the screen with only her paws showing. The test checked that nobody covered the gate, but not that she could be seen.* Wide pictures only stand on the text box when it is at the bottom. Tests: "every farm job…", with a notch.
+10c. **Speech bubbles place themselves.** `bubble()` stays on screen, off the buttons and off everybody's face, and keeps doing so while people and the camera move. To move the speaker, change its `at`; never move the bubble. On the farm, use `balloon()`. Tests: `tests/words.spec.ts`.
+10d. **Place visitors by what is on screen, not by a spot on the map.** *Piper ran past at a fixed height, so from the lower field only her words showed up.*
 11. **No pop-up messages over live play.** Timed puzzles answer next to the thing she tapped. Messages wait while somebody is talking.
 12. **Look at real screenshots at 844x390 and 667x375.** Tests passed while the instructions were unreadable. 1rem is about 8 points on a phone, so words she acts on are 1.2rem or bigger.
 13. **She plays muted.** Every sound needs words or a picture too.
@@ -47,6 +50,7 @@ Each rule has the mistake behind it and, where there is one, the test that guard
 20b. Run long browser tests with `caffeinate -d -i`. *When the Mac's display slept, Chrome closed and tests failed for no reason.*
 21. Run `npm test`, `npm run build`, then `npm run smoke`. After changing puzzles, run `npm run sim`.
 22. Tests open `./`, never `/`: the live game sits in a subfolder. `LIVE=<address> npm run smoke` tests the published copy.
+22b. **Go easy on GitHub.** *108 live tests each downloaded every picture, and GitHub blocked the whole house for a while (error 429).* Compare the live files with `dist` once, then run the live tests: they take pictures from `dist`, so build the published commit first. A wall of 2.5 minute timeouts means blocked, not broken.
 23. After restarting a scene in a test, wait for its `create` event. Otherwise the test runs on the old one.
 24. In tests, a tap can register a moment after `tap()` returns. Wait for what should appear; never check once with `isVisible()`.
 25. Before publishing, check that a save from the previous version still loads.

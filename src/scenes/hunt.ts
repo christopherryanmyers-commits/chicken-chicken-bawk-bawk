@@ -20,6 +20,8 @@ const SETS: Record<string, HuntSet> = {
       ['q_popper', 372, 402, 24, false, 395], ['q_balloons', 838, 300, 52, false, 292], ['q_sparkler', 20, 238, 30, false], ['q_invites', 300, 488, 24, false]] },
 };
 const pick = <T,>(a: T[]): T => a[Math.floor(Math.random() * a.length)];
+/** The banner lives up here; no words may slide under it. */
+const ROOF = 86;
 const WW = 1760, U = WW / 900, WH = 508 * U;
 let HIDE: Spot[] = SETS.chicks.items, SET = SETS.chicks, NAME = 'chicks';
 export class Hunt extends Phaser.Scene {
@@ -40,7 +42,7 @@ export class Hunt extends Phaser.Scene {
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
       if (moved > 12 || this.done) return; let best = -1, bd = 1e9;
       this.left.forEach((o, i) => { const d = Math.hypot(p.worldX - o.x, p.worldY - (o.y - o.displayHeight * .6)); if (d < Math.max(46, o.displayHeight * .62) && d < bd) { bd = d; best = i; } });
-      if (best >= 0) this.find(best, tray); else { sfx.tap(); const r = this.add.image(p.worldX, p.worldY, 'fx_ring').setScale(.05).setAlpha(.6); this.tweens.add({ targets: r, scale: .25, alpha: 0, duration: 260, onComplete: () => r.destroy() }); if (++vis % 6 === 0) bubble(this, p.worldX, p.worldY - 20, SET.miss, 1200); }
+      if (best >= 0) this.find(best, tray); else { sfx.tap(); const r = this.add.image(p.worldX, p.worldY, 'fx_ring').setScale(.05).setAlpha(.6); this.tweens.add({ targets: r, scale: .25, alpha: 0, duration: 260, onComplete: () => r.destroy() }); if (++vis % 6 === 0) bubble(this, p.worldX, p.worldY - 20, SET.miss, 1200, 26, 330, ROOF); }
     });
     const hint = button('round', () => this.hint(), img('i_whistle')); hint.dataset.id = 'hint'; hint.setAttribute('aria-label', 'Ask Ace for a hint');
     setHud(el('div', 'banner', SET.banner), el('div', 'side l', button('btn plain', () => this.scene.start('Hub'), 'Farm')), el('div', 'side r', hint), tray);
@@ -50,14 +52,14 @@ export class Hunt extends Phaser.Scene {
   private zoom = 1;
   private look(x: number, y: number): void { const k = Math.max(1, view.W / WW); this.zoom = view.S * k; const w = view.W / k / 2, h = H / k / 2; this.cx = Phaser.Math.Clamp(x, w, WW - w); this.cy = Phaser.Math.Clamp(y, h, WH - h); this.cameras.main.setZoom(this.zoom).centerOn(this.cx, this.cy); }
   private find(i: number, tray: HTMLElement): void {
-    const o = this.left.get(i)!; this.left.delete(i); this.found++; this.idle = 0; this.tweens.killTweensOf(o); o.setCrop().clearTint().setDepth(50).setAngle(0); sfx.bawk(); sfx.make(); bubble(this, o.x, o.y - o.displayHeight - 14, SET.found(HIDE[i][0]), 1100);
+    const o = this.left.get(i)!; this.left.delete(i); this.found++; this.idle = 0; this.tweens.killTweensOf(o); o.setCrop().clearTint().setDepth(50).setAngle(0); sfx.bawk(); sfx.make(); bubble(this, o.x, o.y - o.displayHeight - 14, SET.found(HIDE[i][0]), 1100, 26, 330, ROOF);
     const e = this.add.particles(o.x, o.y - o.displayHeight / 2, 'fx_spark', { lifespan: 700, speed: { min: 80, max: 260 }, scale: { start: .6, end: 0 }, emitting: false, tint: [0xffd35c, 0xffffff] }).setDepth(49); e.explode(16);
     this.tweens.add({ targets: o, scale: o.scale * 2, duration: 320, ease: 'Back.Out', onComplete: () => this.tweens.add({ targets: o, y: o.y + 500, alpha: 0, scale: o.scale * .4, duration: 420, delay: 250, ease: 'Cubic.In', onComplete: () => { o.destroy(); tray.children[i].classList.add('ok'); if (this.found === HIDE.length) void this.finish(); } }) });
   }
   private async hint(): Promise<void> {
     const next = [...this.left.values()][0]; if (!next || this.hinting || this.done) return; this.hinting = true; sfx.woof();
     const o = { x: this.cx, y: this.cy }; await tween(this, { targets: o, x: next.x, y: next.y, duration: 400, ease: 'Sine.InOut', onUpdate: () => this.look(o.x, o.y) });
-    const gx = next.x + (Math.random() - .5) * 40, gy = next.y - 30, r = this.add.image(gx, gy, 'fx_ring').setScale(1.3).setAlpha(0).setDepth(60); bubble(this, gx, gy - 120, SET.sniff, 1900);
+    const gx = next.x + (Math.random() - .5) * 40, gy = next.y - 30, r = this.add.image(gx, gy, 'fx_ring').setScale(1.3).setAlpha(0).setDepth(60); bubble(this, gx, gy - 60, SET.sniff, 1900, 26, 330, ROOF);
     await tween(this, { targets: r, alpha: 1, scale: .8, duration: 400, yoyo: true, hold: 1200 }); r.destroy(); this.hinting = false;
   }
   private async finish(): Promise<void> {

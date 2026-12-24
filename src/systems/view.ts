@@ -21,19 +21,42 @@ export function worldToDom(s: Phaser.Scene, x: number, y: number): { x: number; 
 export const tween = (s: Phaser.Scene, cfg: object): Promise<void> => new Promise(res => { s.tweens.add({ ...(cfg as Phaser.Types.Tweens.TweenBuilderConfig), onComplete: () => res() }); });
 export const wait = (s: Phaser.Scene, ms: number): Promise<void> => new Promise(res => { s.time.delayedCall(ms, () => res()); });
 
-/** Speech bubble in the world. Every sound in the game gets one of these. */
-export function bubble(s: Phaser.Scene, x: number, y: number, text: string, ms = 1500, size = 26, wrap = 330, /** Clear space kept at the top of the screen. */ roof = 14): Phaser.GameObjects.Container {
+export interface Rect { l: number; t: number; r: number; b: number }
+const over = (a: Rect, b: Rect): number => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+/** Buttons and counters on screen right now, in screen points. Measured a few times a second, and only while somebody is talking. */
+let hudAt = 0, hudBoxes: Rect[] = [];
+function hud(): Rect[] {
+  if (performance.now() - hudAt > 200) { hudAt = performance.now(); hudBoxes = [...document.querySelectorAll<HTMLElement>('.hud .pill,.hud .btn,.hud .round,.hud .todo,.hud .ticket,.hud .banner,.hud .tray,.placing')].map(e => e.getBoundingClientRect()).filter(q => q.width > 0).map(q => ({ l: q.left - 4, t: q.top - 4, r: q.right + 4, b: q.bottom + 4 })); }
+  return hudBoxes;
+}
+/** Speech bubble in the world. Every sound in the game gets one of these.
+ *  It finds itself a clear place (on screen, off the buttons, off everybody's face) and keeps finding one while people and the camera move.
+ *  To move the speaker, move its `at`. faces: world boxes no words may cover. */
+export function bubble(s: Phaser.Scene, x: number, y: number, text: string, ms = 1500, size = 26, wrap = 330, /** Clear space kept at the top of the screen. */ roof = 14, faces?: () => Rect[]): Phaser.GameObjects.Container {
   const t = s.add.text(0, 0, text, { fontFamily: 'Grandstander Variable', fontStyle: '700', fontSize: `${size}px`, color: '#4a2230', align: 'center', wordWrap: { width: wrap }, resolution: view.S }).setOrigin(.5);
-  // Words stay the same size on screen however far the camera is zoomed: k is one screen unit, in world units.
-  const cam = s.cameras.main, k = view.S / cam.zoom, w = t.width + 34, h = t.height + 20, g = s.add.graphics();
+  const w = t.width + 34, h = t.height + 20, g = s.add.graphics(), tail = s.add.graphics(), cam = s.cameras.main, at = { x, y, up: 0 };
   g.fillStyle(0x4a2230, .22).fillRoundedRect(-w / 2 + 2, -h / 2 + 6, w, h, 20);
   g.fillStyle(0xffffff).fillRoundedRect(-w / 2, -h / 2, w, h, 20);
-  // Keep the whole bubble on screen; the tail still points at whoever is talking.
-  const mx = cam.scrollX + cam.width / 2, my = cam.scrollY + cam.height / 2, hw = cam.width / cam.zoom / 2, hh = cam.height / cam.zoom / 2, edge = (v: number, lo: number, hi: number) => lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v));
-  const bx = edge(x, mx - hw + (w / 2 + 14 + view.safe.l) * k, mx + hw - (w / 2 + 14 + view.safe.r) * k), by = edge(y - h / 2 * k, my - hh + (h / 2 + roof + view.safe.t) * k, my + hh - (h / 2 + 20) * k), tip = edge((x - bx) / k, -w / 2 + 30, w / 2 - 30);
-  g.fillTriangle(tip - 11, h / 2 - 2, tip + 11, h / 2 - 2, tip + 2, h / 2 + 16);
-  const c = s.add.container(bx, by, [g, t]).setDepth(5000).setScale(0);
-  s.tweens.add({ targets: c, scale: k, duration: 220, ease: 'Back.Out' });
+  tail.fillStyle(0xffffff).fillTriangle(-11, h / 2 - 2, 11, h / 2 - 2, 2, h / 2 + 16);
+  // Places to try, in screen units from the top of the speaker's head: straight above first, then higher, then to one side.
+  const beside = w / 2 + 62, spots: [number, number][] = [[0, 0], [0, 45], [0, 90], [0, 140], ...[.3, .5].flatMap(q => [[-q * w, 0], [q * w, 0], [-q * w, 60], [q * w, 60]] as [number, number][]), [-beside, -h / 2 - 24], [beside, -h / 2 - 24], [-beside, 40], [beside, 40], ...[-1.1, -.8, .8, 1.1].flatMap(q => [[q * w, 0], [q * w, 60]] as [number, number][])];
+  const edge = (v: number, lo: number, hi: number) => lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)); let now = 0;
+  const c = s.add.container(x, y, [g, t, tail]).setDepth(5000).setScale(0).setName('bubble').setData('at', at);
+  const settle = (dt: number) => {
+    // Words stay the same size on screen however far the camera is zoomed: k is one screen unit, in world units.
+    const k = view.S / cam.zoom, mx = cam.scrollX + cam.width / 2, my = cam.scrollY + cam.height / 2, hw = cam.width / cam.zoom / 2, hh = cam.height / cam.zoom / 2, z = cam.zoom / view.dpr;
+    const place = ([dx, up]: [number, number]): [number, number] => [edge(at.x + dx * k, mx - hw + (w / 2 + 14 + view.safe.l) * k, mx + hw - (w / 2 + 14 + view.safe.r) * k), edge(at.y - (at.up + up + h / 2) * k, my - hh + (h / 2 + roof + view.safe.t) * k, my + hh - (h / 2 + 20) * k)];
+    const mates = s.children.list.filter(o => o.name === 'bubble' && o !== c && o.active && s.children.getIndex(o) < s.children.getIndex(c)).map(o => { const q = o as Phaser.GameObjects.Container, m = q.list[1] as Phaser.GameObjects.Text, a = (m.width + 40) / 2 * k, b = (m.height + 26) / 2 * k; return { l: q.x - a, r: q.x + a, t: q.y - b, b: q.y + b }; });
+    const keep: [Rect, number][] = [...hud().map(q => [{ l: mx - hw + q.l / z, r: mx - hw + q.r / z, t: my - hh + q.t / z, b: my - hh + q.b / z }, 4] as [Rect, number]), ...mates.map(q => [q, 5] as [Rect, number]), ...(faces?.() ?? []).map(q => [q, 3] as [Rect, number]), [{ l: at.x - 34, r: at.x + 34, t: at.y + 8, b: at.y + 60 }, 3]];
+    const cost = (q: [number, number]) => { const [px, py] = place(q), b = { l: px - w / 2 * k, r: px + w / 2 * k, t: py - h / 2 * k, b: py + h / 2 * k }; let n = Math.abs(px - at.x) / k * .35 + Math.max(0, at.y / k - at.up - h / 2 - py / k) * .8; for (const [r, m] of keep) { const o = over(b, r); if (o > 0) n += m * (60 + 600 * o / Math.max(1, Math.min((r.r - r.l) * (r.b - r.t), w * h * k * k))); } return n; };
+    // Stay put unless somewhere else is clearly better, so words don't jitter.
+    let best = now, least = cost(spots[now]) - (dt ? 60 : 0); spots.forEach((q, i) => { const n = cost(q); if (n < least) { least = n; best = i; } }); now = best;
+    const [px, py] = place(spots[now]), e = dt ? 1 - Math.exp(-dt / 70) : 1; // Slide there, but never past the edge of the screen, even while the camera is moving.
+    c.x = edge(c.x + (px - c.x) * e, mx - hw + (w / 2 + 14 + view.safe.l) * k, mx + hw - (w / 2 + 14 + view.safe.r) * k); c.y = edge(c.y + (py - c.y) * e, my - hh + (h / 2 + roof + view.safe.t) * k, my + hh - (h / 2 + 20) * k);
+    const low = c.y + h / 2 * k > at.y + 12 * k; tail.setVisible(!low).setX(edge((at.x - c.x) / k, -w / 2 + 30, w / 2 - 30));
+  };
+  settle(0); const tick = (_: number, dt: number) => { if (c.active) settle(Math.min(50, dt)); }; s.events.on('postupdate', tick); c.once('destroy', () => s.events.off('postupdate', tick));
+  s.tweens.add({ targets: c, scale: view.S / cam.zoom, duration: 220, ease: 'Back.Out' });
   s.tweens.add({ targets: c, alpha: 0, delay: ms, duration: 220, onComplete: () => c.destroy() });
   return c;
 }

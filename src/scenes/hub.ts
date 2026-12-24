@@ -81,10 +81,14 @@ export class Hub extends Phaser.Scene {
   /** The lower field only opens up once the gate does. */
   private floor(): number { return save.tasks.gate !== undefined ? WH : LOWER * U; }
   private async glide(x: number, y: number, ms = 600, z = this.z): Promise<void> { const o = { x: this.cx, y: this.cy, z: this.z }; await tween(this, { targets: o, x, y, z, duration: ms, ease: 'Sine.InOut', onUpdate: () => this.look(o.x, o.y, o.z) }); }
+  /** Words on the farm never cover anybody's face. */
+  private balloon(x: number, y: number, text: string, ms: number): Phaser.GameObjects.Container {
+    return bubble(this, x, y, text, ms, 26, 330, ROOF, () => this.cast.filter(a => a.img.active && !a.hidden && this.inView(a.x, a.y)).map(a => { const w = a.img.displayWidth, h = a.img.displayHeight, t = a.img.y - h * .97; return { l: a.img.x - w * .3, r: a.img.x + w * .3, t, b: t + h * .4 }; }));
+  }
   /** Speech on the farm: slide the view over first if the words would land under the counters or side buttons. */
   private speak(x: number, y: number, text: string, ms = 1500): void {
     const hw = this.vw / 2, top = this.cy - this.vh / 2 + (Math.max(175, ROOF + 10 + bubbleTall(this, text)) + view.safe.t) / this.z, left = this.cx - hw + (290 + view.safe.l) / this.z, right = this.cx + hw - (290 + view.safe.r) / this.z, dy = Math.min(0, y - top), dx = x < left ? x - left : x > right ? x - right : 0; this.vel = { x: 0, y: 0 };
-    if (this.shot || !dx && !dy) { bubble(this, x, y, text, ms, 26, 330, ROOF); return; } void this.glide(this.cx + dx, this.cy + dy, 240).then(() => bubble(this, x, y, text, ms, 26, 330, ROOF));
+    if (this.shot || !dx && !dy) { this.balloon(x, y, text, ms); return; } void this.glide(this.cx + dx, this.cy + dy, 240).then(() => this.balloon(x, y, text, ms));
   }
   /** A scene is steering the camera. Any touch gives it straight back to her. */
   private shot: (() => [number, number, number]) | null = null; private before: [number, number, number] | null = null; private back: Phaser.Time.TimerEvent | null = null;
@@ -250,11 +254,16 @@ export class Hub extends Phaser.Scene {
     const it = sam; await this.run([it], p => chase(this.farm, p, it, b, lives)); if (!lives) { this.cast = this.cast.filter(q => q !== it); it.img.destroy(); it.sh.destroy(); }
     this.hens.forEach(h => { h.v = undefined; if (h.mode === 'flee') h.t = 0; }); await wait(this, 2500); this.samOut = false;
   }
+  /** Piper runs in, stops where she can be seen, says her piece and bolts. Boop her first for coins. */
   private piperRun(): void {
-    const y = (Math.random() < .5 ? 132 : 320) * U, x0 = this.cx + this.vw / 2 + 170, x1 = this.cx - this.vw / 2 - 170, p = this.add.image(x0, y, 'piper_1').setOrigin(.5, .97).setDepth(10 + y); p.setScale(96 / p.height); let caught = false;
-    bubble(this, this.cx + this.vw / 4, y - 120, pick(["*yip yip!* Can't catch me!", '*howwwl!*', 'Ooh, what are we doing over here?']), 1600); sfx.bark();
-    this.tweens.add({ targets: p, y: y - 30, duration: 230, yoyo: true, repeat: -1, ease: 'Sine.Out' }); this.tweens.add({ targets: p, x: x1, duration: 4600, onComplete: () => { this.tweens.killTweensOf(p); p.destroy(); } });
-    p.setInteractive(new Phaser.Geom.Rectangle(-60, -60, p.width + 120, p.height + 120), Phaser.Geom.Rectangle.Contains).on('pointerdown', () => { if (caught || this.busy || this.placing) return; caught = true; save.coins += 15; flush(); refreshPills(); sfx.coin(); bubble(this, p.x, p.y - 110, 'Hey! I was stealing those! (+15 coins)', 2000); if (bump('piper') >= 3) achieve('piper'); });
+    // Wherever the view is, there is room above her for the words, under the counters.
+    const pad = 20 / this.z, tall = 150, lo = this.cy - this.vh / 2 + (ROOF + 90 + view.safe.t) / this.z + tall, hi = this.cy + this.vh / 2 - (110 + view.safe.b) / this.z, y = Phaser.Math.Clamp((Math.random() < .5 ? 132 : 320) * U, Math.min(lo, hi), hi);
+    const x0 = this.cx + this.vw / 2 + 170, stop = this.cx + this.vw * .16, x1 = this.cx - this.vw / 2 - 170 - pad, p = this.add.image(x0, y, 'piper_1').setOrigin(.5, .97).setDepth(10 + y); let caught = false, words: Phaser.GameObjects.Container | null = null, gone = false;
+    const pose = (k: string, h: number) => p.setTexture(k).setScale(h / p.height), run = () => { pose('piper_1', 96); this.tweens.add({ targets: p, y: y - 30, duration: 230, yoyo: true, repeat: -1, ease: 'Sine.Out' }); };
+    const talk = (t: string, ms: number) => { if (words?.active) { this.tweens.killTweensOf(words); words.destroy(); } words = this.balloon(p.x, p.y - p.displayHeight - 8, t, ms); };
+    const bolt = () => { if (gone || !p.active) return; gone = true; run(); sfx.bark(); this.tweens.add({ targets: p, x: x1, duration: Math.max(500, (p.x - x1) / .62), ease: 'Quad.In', onComplete: () => { this.tweens.killTweensOf(p); p.destroy(); } }); };
+    run(); sfx.bark(); this.tweens.add({ targets: p, x: stop, duration: 1300, ease: 'Sine.Out', onComplete: () => { this.tweens.killTweensOf(p); p.y = y; pose('piper_0', 140); if (caught) return; talk(pick(["*yip yip!* Can't catch me!", '*howwwl!*', 'Ooh, what are we doing over here?']), 1700); this.time.delayedCall(2100, () => { if (!caught) bolt(); }); } });
+    p.setInteractive(new Phaser.Geom.Rectangle(-60, -60, p.width + 120, p.height + 120), Phaser.Geom.Rectangle.Contains).on('pointerdown', () => { if (caught || this.busy || this.placing) return; caught = true; save.coins += 15; flush(); refreshPills(); sfx.coin(); this.tweens.killTweensOf(p); p.y = y; pose('piper_0', 140); talk('Hey! I was stealing those! (+15 coins)', 1500); if (bump('piper') >= 3) achieve('piper'); this.time.delayedCall(1700, bolt); });
   }
 
   // ---------- menus ----------
@@ -416,7 +425,7 @@ export class Hub extends Phaser.Scene {
     go: (p, a, x, y, g) => a.go(p, [x, y], g, h.boxes(), U, (q, r) => h.inView(q, r)),
     far: (a, x, y) => h.way(a, x, y).long,
     free: (x, y, but) => { const q: Pt = [x / U, y / U], mine = but && [but.x / U, but.y / U]; return q[0] > 16 && q[0] < 884 && clear(q, q, h.boxes().filter(b => !mine || Math.abs((b[0] + b[2]) / 2 - mine[0]) > 1 || Math.abs(b[3] - 1 - mine[1]) > 1)); },
-    say: (a, text, ms) => a.speak(bubble(h, a.x, a.top - 6, text, ms, 26, 330, ROOF)), caw: (b, text, ms) => { bubble(h, b.o.x, b.o.y - b.size - 4, text, ms, 26, 330, ROOF); },
+    say: (a, text, ms) => a.speak(h.balloon(a.x, a.top - 6, text, ms)), caw: (b, text, ms) => { h.balloon(b.o.x, b.o.y - b.size - 4, text, ms); },
     rest: a => { const busy = [...h.people, h.objs.snow?.[0], h.objs.tree?.[0]].filter(o => !!o?.active && o !== a.img); return Object.values(NODES).map(([x, y]) => [x * U, y * U] as Pt).filter(([x, y]) => y < 480 * U && busy.every(o => Math.hypot(o!.x - x, o!.y - y) > 62 * U)).sort((p, q) => Math.hypot(p[0] - a.x, p[1] - a.y) - Math.hypot(q[0] - a.x, q[1] - a.y))[0] ?? [a.x, a.y]; },
     scatter: ms => h.hens.forEach(b => { if (ms) { b.mode = 'flee'; b.t = ms; h.goTo(b, true); h.face(b, b.h.a); } else { b.mode = 'idle'; b.t = 700 + Math.random() * 900; b.o.setAngle(0); } }),
   }))(this);
@@ -435,7 +444,7 @@ export class Hub extends Phaser.Scene {
     const d = Math.min(dt, 50); this.cast.forEach(a => a.sync(time));
     if (this.shot && !this.busy && !this.placing) { const [x, y, z] = this.shot(), k = 1 - Math.exp(-d / 330); this.look(this.cx + (x - this.cx) * k, this.cy + (y - this.cy) * k, this.z + (z - this.z) * k); }
     if (!this.input.activePointer.isDown && Math.abs(this.vel.x) + Math.abs(this.vel.y) > .2 && !this.busy) { this.look(this.cx + this.vel.x, this.cy + this.vel.y); const f = Math.pow(.994, d); this.vel.x *= f; this.vel.y *= f; }
-    this.piperT -= d; if (this.piperT < 0) { this.piperT = 70000 + Math.random() * 60000; if (!this.busy && !this.placing && !root().querySelector('.veil,.story')) this.piperRun(); }
+    this.piperT -= d; if (this.piperT < 0) { this.piperT = this.plays.size ? 8000 : 70000 + Math.random() * 60000; if (!this.plays.size && !this.busy && !this.placing && !root().querySelector('.veil,.story')) this.piperRun(); }
     for (const b of this.hens) {
       b.t -= d; const dx = b.tx - b.o.x, dy = b.ty - b.o.y, dist = Math.hypot(dx, dy);
       if (b.mode === 'walk' || b.mode === 'flee') {

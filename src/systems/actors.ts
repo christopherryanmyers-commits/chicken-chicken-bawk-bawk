@@ -59,7 +59,7 @@ export class Actor {
   /** Puts the picture, its shadow and its depth where the actor is. Runs every frame. */
   sync(time: number): void {
     if (!this.img.active) return; const s = this.s * this.size; this.img.setPosition(this.x, this.y - this.lift).setAngle(this.tilt).setDepth(10 + this.y + this.front);
-    if (this.words?.active) { this.words.x += this.x - this.said.x; this.words.y += this.y - this.said.y; } this.said = { x: this.x, y: this.y };
+    if (this.words?.active) { const at = this.words.getData('at') as { x: number; y: number }; at.x += this.x - this.said.x; at.y += this.y - this.said.y; } this.said = { x: this.x, y: this.y };
     if (!this.img.getData('sq')) this.img.setScale(s, s * (1 + (this.busy ? 0 : .01 + .01 * Math.sin(time / 290 + this.phase))));
     this.sh.setPosition(this.x, this.y - 4).setAlpha(1 - Math.min(.6, this.lift / 160));
     const w = this.img.height * s * (this.who === 'ryan' || this.who === 'vanessa' ? .5 : 1.3); this.sh.setDisplaySize(w, w * .32);

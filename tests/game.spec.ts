@@ -4,6 +4,8 @@ const seen = Object.fromEntries(['intro', 'welcome', 'firstStar', 'tip_zoom', ..
 const day = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const base = () => ({ v: 2, seen, giftDay: day() }) as Record<string, any>;
 let errors: string[] = [];
+/** On the live site only the code is downloaded for every test. The pictures come from dist, or GitHub blocks this address for asking too much. */
+if (process.env.LIVE) test.beforeEach(async ({ context }, info) => { if (!info.titlePath.includes('offline')) await context.route(/\/art\/[\w-]+\.webp$/, r => r.fulfill({ path: 'dist/art/' + r.request().url().split('/art/')[1] })); });
 test.beforeEach(({ page }) => { errors = []; page.on('pageerror', e => errors.push(String(e))); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); });
 test.afterEach(() => { expect(errors).toEqual([]); });
 
@@ -308,6 +310,8 @@ const covered = (page: Page, tag: string, shot = '') => page.evaluate(async t =>
   for (let i = 0; i < 200 && !document.querySelector('.story'); i++) await nap(50);
   for (let st = document.querySelector('.story') as HTMLElement | null; st?.isConnected; n++) {
     const q = (c: string) => st!.querySelector(c) as HTMLImageElement | null, who = q('.who'); await who?.decode().catch(() => {}); await nap(60); st.getAnimations({ subtree: true }).forEach(a => { try { a.finish(); } catch { a.cancel(); } }); await nap(30);
+    // Whoever is talking has to be there, all of them. Piper once spoke from above the screen with only her paws showing.
+    if (who) { const w = who.getBoundingClientRect(), k = q('.skip')!.getBoundingClientRect(), line = `${t} "${q('.say span')!.textContent!.slice(0, 34)}"`; if (w.left < -1 || w.top < -1 || w.right > innerWidth + 1 || w.bottom > innerHeight + 1) out.push(`${line}: the speaker is cut off`); if (w.height < innerHeight * .14) out.push(`${line}: the speaker is tiny`); if (w.left < k.right - 2 && k.left < w.right - 2 && w.top < k.bottom - 2 && k.top < w.bottom - 2) out.push(`${line}: the speaker touches Skip`); }
     if (st.classList.contains('aimed')) { aimed++; const R = (e: Element | null) => e?.getBoundingClientRect(), s = R(q('.spot'))!, hit = (a?: DOMRect) => !!a && Math.min(a.right, s.right - 7) - Math.max(a.left, s.left + 7) > 2 && Math.min(a.bottom, s.bottom - 7) - Math.max(a.top, s.top + 7) > 2, line = `${t} "${q('.say span')!.textContent!.slice(0, 34)}"`;
       if (hit(R(q('.say')))) out.push(`${line}: the words cover it`); if (hit(R(who))) out.push(`${line}: the speaker covers it`); const w = R(q('.say'))!; if (w.left < -1 || w.top < -1 || w.right > innerWidth + 1 || w.bottom > innerHeight + 1) out.push(`${line}: the words run off screen`); }
     // Whatever the scene drew, the words themselves must be the top thing on screen, all the way across.
@@ -317,8 +321,10 @@ const covered = (page: Page, tag: string, shot = '') => page.evaluate(async t =>
   return { out, aimed, n };
 }, tag);
 const SIZES3 = [[844, 390], [667, 375], [932, 430]] as const;
+/** A real iPhone has a notch at the sides and a bar at the bottom. */
+const notch = async (page: Page, w: number) => { if (w < 800) return; const c = await page.context().newCDPSession(page); await c.send('Emulation.setSafeAreaInsetsOverride' as any, { insets: { left: 47, right: 47, bottom: 21, top: 0 } }); };
 for (const [w, h] of SIZES3) for (const part of [0, 1, 2]) test(`every farm job shows off what was built, uncovered, at ${w}x${h}, part ${part + 1}`, async ({ page }) => {
-  await page.setViewportSize({ width: w, height: h }); await start(page, ch2({ seen: SEEN2 })); await page.locator('[data-id=play]').waitFor(); const bad: string[] = [];
+  await page.setViewportSize({ width: w, height: h }); await notch(page, w); await start(page, ch2({ seen: SEEN2 })); await page.locator('[data-id=play]').waitFor(); const bad: string[] = [];
   const jobs = ['drift', 'coop', 'snow', 'cook', 'barn', 'tree', 'market', 'fence', 'arch', 'gate', 'road', 'cafe', 'goats', 'mill', 'mac', 'cocoa', 'stage', 'deco'];
   for (const id of jobs.filter((_, i) => i % 3 === part)) {
     await page.evaluate(async ([j, all]) => { const { game, save } = (window as any).__cc, i = (all as string[]).indexOf(j as string); save.tasks = Object.fromEntries((all as string[]).slice(0, i).map(k => [k, 0])); if (i > 8) { save.tasks.finale = 0; save.tasks.hunt = 0; } save.stars = 9; const s = game.scene.getScenes(true).find((q: any) => q.scene.key !== 'Boot'); const up = new Promise(r => game.scene.getScene('Hub').events.once('create', r)); s.scene.start('Hub'); await up; }, [id, jobs] as const);
@@ -329,7 +335,7 @@ for (const [w, h] of SIZES3) for (const part of [0, 1, 2]) test(`every farm job 
   expect(bad).toEqual([]);
 });
 for (const [w, h] of SIZES3) test(`every how-to points at its target without covering it at ${w}x${h}`, async ({ page }) => {
-  await page.setViewportSize({ width: w, height: h }); await start(page, ch2({ tasks: { gate: 0, road: 0, cafe: 0 }, seen: SEEN2, orders: [{ who: 'mayor', dishes: ['potpie'] }], specialDay: day() })); await page.locator('[data-id=play]').waitFor(); const bad: string[] = [], look = async (tag: string) => { const r = await covered(page, tag); bad.push(...r.out); if (!r.aimed) bad.push(`${tag}: nothing was lit up`); };
+  await page.setViewportSize({ width: w, height: h }); await notch(page, w); await start(page, ch2({ tasks: { gate: 0, road: 0, cafe: 0 }, seen: SEEN2, orders: [{ who: 'mayor', dishes: ['potpie'] }], specialDay: day() })); await page.locator('[data-id=play]').waitFor(); const bad: string[] = [], look = async (tag: string) => { const r = await covered(page, tag); bad.push(...r.out); if (!r.aimed) bad.push(`${tag}: nothing was lit up`); };
   await page.evaluate(() => { delete (window as any).__cc.save.seen.tip_cafe; }); await page.locator('[data-id=ticket]').tap(); await look('cafe'); await page.locator('.veil .x').tap();
   for (const [tip, level] of [['rush', 14], ['patrol', 16], ['spot', 18], ['match3', 1], ['crate', 0], ['snow', 0], ['chick', 0], ['ice', 0]] as const) {
     await page.evaluate(([t, l]) => { const { game, save } = (window as any).__cc; save.seen = { ...save.seen, tip_match3: 1, tip_match4: 1, tip_crate: 1, tip_snow: 1, tip_chick: 1, tip_ice: 1 }; delete save.seen['tip_' + t]; const all = (window as any).__cc.LEVELS, def = l ? all[(l as number) - 1] : all.find((q: any) => !q.mini && (t === 'crate' ? /c/i : t === 'snow' ? /s/i : t === 'chick' ? /k/i : /[ix]/).test(q.map.join('')));

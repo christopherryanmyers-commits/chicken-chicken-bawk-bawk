@@ -119,7 +119,7 @@ const as = (who: 'ryan' | 'vanessa', pose: string): string => `${save.wear[who]}
 const calm = (a: Actor): string => a.home.key, glad = (a: Actor): string => a.who === 'ace' ? 'ace_1' : a.who === 'vanessa' ? as('vanessa', 'yay') : wear(save.wear[a.who as 'ryan'], 1, a.home.key);
 const spare = (f: Farm, who: string): Actor | null => { const a = f.actor(who); return a && !a.busy ? a : null; };
 /** One person talks at a time, so nothing overlaps. */
-async function line(f: Farm, p: Play, a: Actor, text: string, ms = 1700, up = 0): Promise<void> { p.cast.forEach(b => b.hush()); f.say(a, text, ms); if (a.words) a.words.y -= up; await p.wait(ms + 60); }
+async function line(f: Farm, p: Play, a: Actor, text: string, ms = 1700, up = 0): Promise<void> { p.cast.forEach(b => b.hush()); f.say(a, text, ms); if (a.words) (a.words.getData('at') as { up: number }).up = up; await p.wait(ms + 60); }
 async function homeAll(f: Farm, p: Play, cast: (Actor | null)[]): Promise<void> { f.cutTo(); await Promise.all(cast.filter((a): a is Actor => !!a).map((a, i) => p.wait(i * 220).then(() => home(f, p, a, gait(a))))); }
 function hearts(f: Farm, p: Play, x: number, y: number, n = 3): void { for (let i = 0; i < n; i++) { const h = p.prop(f.scene.add.image(x + (i - (n - 1) / 2) * 34, y, 'i_heart')).setDepth(4900).setScale(0); p.also(p.wait(i * 170).then(() => p.tween({ targets: h, y: y - 110 - i * 22, scale: { from: .1, to: .26 }, alpha: { from: 1, to: 0 }, duration: 1500, ease: 'Sine.Out' }))); } }
 /** Bits flying off something: straw, petals, seeds, snow. */
