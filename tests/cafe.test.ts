@@ -21,7 +21,7 @@ describe('kitchen', () => {
   });
   it('every recipe uses real ingredients and real art, and the two family recipes are there', () => {
     for (const r of RECIPES) { expect(Object.keys(r.needs).length).toBeGreaterThan(0); for (const i of Object.keys(r.needs)) expect(INGS).toHaveProperty(i); expect(r.coins).toBeGreaterThan(0); }
-    expect(recipe('empanadas').name).toMatch(/Grandma/); expect(recipe('crab').name).toMatch(/Vanessa/); expect(recipe('mac').by).toMatch(/Vanessa did NOT approve/);
+    expect(recipe('empanadas').name).toMatch(/Tita/); expect(recipe('crab').name).toMatch(/Vanessa/); expect(recipe('mac').by).toMatch(/Vanessa did NOT approve/);
   });
   it('a won puzzle gathers one ingredient per 10 tiles, at most 4', () => {
     expect(gather([7, 8, 0, 100, 1])).toEqual({ egg: 1, corn: 1, carrot: 4, beet: 1 });

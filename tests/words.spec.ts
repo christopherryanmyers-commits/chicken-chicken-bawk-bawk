@@ -1,6 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'; import fs from 'fs';
 // Every speech bubble in the game: on screen, off the buttons, speaker in view, nobody's face covered. Split-second brushes while someone runs past don't count.
 const HASH = fs.readFileSync('tests/game.spec.ts', 'utf8').match(/HASH = '(\w+)'/)![1];
+// Live runs take the pictures from dist, to go easy on GitHub (build rule 22b).
+if (process.env.LIVE) test.beforeEach(async ({ context }) => { await context.route(/\/art\/[\w-]+\.webp$/, r => r.fulfill({ path: 'dist/art/' + r.request().url().split('/art/')[1] })); });
 const ALL = ['drift','coop','snow','cook','hunt','barn','tree','market','fence','arch','finale','gate','road','cafe','goats','mill','stage','cocoa','deco'];
 const SZ = [[844,390,47,21],[667,375,0,0]] as const;
 async function up(page: Page, w: number, h: number, sl: number, sb: number) {

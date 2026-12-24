@@ -173,8 +173,8 @@ Object.assign(STORY, {
     ['ryan', 'ryan_0', 'Every time I fight a crab leg, the crab leg wins.'] ] }],
   gift_crumble: [{ lines: [['granny', 'v_granny', "You've been so sweet to an old hen. Here, dearie. My apple crumble. Don't you dare tell the Mayor."]] }],
   gift_empanadas: [{ prop: 'f_empanadas', lines: [
-    ['narrator', '', "A package came up the road from Grandma. Inside was her empanada recipe and a note that just said: \"Make extra.\""],
-    ['vanessa', 'vanessa_4', 'Grandma knows us way too well.'] ] }],
+    ['narrator', '', "A package came up the road from Tita. Inside was her empanada recipe and a note that just said: \"Make extra.\""],
+    ['vanessa', 'vanessa_4', 'Tita knows us way too well.'] ] }],
   gift_cake: [{ lines: [['chef', 'v_chef', 'I give you my carrot cake. In exchange, you will never tell anyone I enjoyed the macaroni. Never.']] }],
   macjoke: [{ lines: [['vanessa', 'vanessa_3', "They're ordering the mac and cheese. On PURPOSE?"], ['ryan', 'ryan_4', 'Told you. Famous.']] }],
 });
